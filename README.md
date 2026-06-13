@@ -4,6 +4,10 @@ Dating Profile Dataset Generator and Dictionary Registry.
 
 This repository provides structured dictionaries, configuration files, and tools for programmatically generating high-quality simulated dating profile datasets based on a standard dating profile schema.
 
+> [!IMPORTANT]
+> - 本项目的字典数据（如行政区划、民族、宗教、消费观念、信用评级等）和数值范围设计，主要是基于**中国大陆地区**的社会背景、统计数据及文化习惯进行制定的。如果您的应用面向其他国家或地域，请务必根据当地实际情况、法律法规和文化差异对相应字典和数据范围进行调整。
+> - 本项目及字典中的所有数据定义与统计范围**限制于 2025 年**。如在其他年份（历史年份或未来年份）使用，请根据当时的实际社会和经济状况调整数据范围。
+
 ---
 
 ## Directory Structure
@@ -51,6 +55,7 @@ DateGen_For_Dating_Profile/
 │   ├── travel_frequency.json
 │   ├── values_priority.json
 │   └── willing_to_move.json
+├── range_references/                # Reference documents explaining data ranges and intervals
 └── scripts/                         # Script directory
     └── generate_dicts.py            # Script to generate dictionary JSON files
 ```
@@ -65,7 +70,10 @@ Contains standardized categorical values, options, and structured JSON structure
 ### 2. `datasets/`
 The target output folder where generated profile datasets (e.g. JSON, CSV formats) will be saved.
 
-### 3. `scripts/`
+### 3. `range_references/`
+Contains reference documents, explanations, standards, or criteria explaining value ranges and intervals for various profile fields.
+
+### 4. `scripts/`
 Contains utility scripts, including `generate_dicts.py` which extracts and writes the dictionaries.
 
 ---
