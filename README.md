@@ -1,0 +1,157 @@
+# DateGen For Dating Profile
+
+Dating Profile Dataset Generator and Dictionary Registry.
+
+This repository provides structured dictionaries, configuration files, and tools for programmatically generating high-quality simulated dating profile datasets based on a standard dating profile schema.
+
+---
+
+## Directory Structure
+
+```text
+DateGen_For_Dating_Profile/
+├── data format specification.org   # Original schema & data range specification
+├── LICENSE                          # Project License
+├── README.md                        # Documentation (This file)
+├── datasets/                        # Output folder for generated dating profile datasets
+│   └── .gitkeep
+├── dicts/                           # Standardized categorical dictionary files (JSON)
+│   ├── alcohol_frequency.json
+│   ├── attachment_style.json
+│   ├── consumption_view.json
+│   ├── credit_rating.json
+│   ├── deal_breakers.json
+│   ├── diet.json
+│   ├── distance_tolerance.json
+│   ├── drinks.json
+│   ├── drugs.json
+│   ├── education.json
+│   ├── emotional_needs.json
+│   ├── exercise.json
+│   ├── family_background.json
+│   ├── family_view.json
+│   ├── gender.json
+│   ├── health_status.json
+│   ├── income_brackets.json
+│   ├── industries.json
+│   ├── interest_tags.json
+│   ├── languages.json
+│   ├── marital_status.json
+│   ├── mbti.json
+│   ├── movie_pref.json
+│   ├── music_pref.json
+│   ├── offspring.json
+│   ├── pets.json
+│   ├── political_views.json
+│   ├── race_ethnicity.json
+│   ├── religion.json
+│   ├── sexual_orientation.json
+│   ├── smokes.json
+│   ├── social_frequency.json
+│   ├── travel_frequency.json
+│   ├── values_priority.json
+│   └── willing_to_move.json
+└── scripts/                         # Script directory
+    └── generate_dicts.py            # Script to generate dictionary JSON files
+```
+
+---
+
+## Directory Descriptions
+
+### 1. `dicts/`
+Contains standardized categorical values, options, and structured JSON structures extracted from the data format specification. These files are used as the vocabulary/choices when generating profile properties.
+
+### 2. `datasets/`
+The target output folder where generated profile datasets (e.g. JSON, CSV formats) will be saved.
+
+### 3. `scripts/`
+Contains utility scripts, including `generate_dicts.py` which extracts and writes the dictionaries.
+
+---
+
+## Profile Fields & Data Ranges Reference
+
+Below is a summary of the profile attributes defined in the schema:
+
+### 1. Basic Profile (基础身份信息)
+
+| Field | Required | Format / Range / Allowed Values | Dictionary File |
+| :--- | :---: | :--- | :--- |
+| **姓名** (Name) | Yes | Free text (Length limit: 2 - 50 characters) | - |
+| **性别** (Gender) | Yes | `["男", "女"]` | [gender.json](dicts/gender.json) |
+| **性取向** (Orientation) | Yes | `["异性恋", "同性恋", "双性恋"]` | [sexual_orientation.json](dicts/sexual_orientation.json) |
+| **年龄 / 生日** (Age/Birthday) | Yes | Age: `[18, 100]` (int)<br>Birthday: `[1926-01-01, 2008-12-31]` | - |
+| **国家** (Country) | Yes | ISO code (e.g. `"CN"`, `"US"`) or name in Chinese | - |
+| **户籍/工作生活地** (Location) | Yes | Administrative division codes or city name | - |
+| **照片/头像** (Avatar) | No | Image file, URL, or empty string | - |
+| **种族/民族** (Race/Ethnicity) | No | 56 Chinese ethnic groups or international race groups | [race_ethnicity.json](dicts/race_ethnicity.json) |
+| **语言能力** (Languages) | No | Multiselect list of languages | [languages.json](dicts/languages.json) |
+
+### 2. Socioeconomic Attributes (社会与经济属性)
+
+| Field | Required | Format / Range / Allowed Values | Dictionary File |
+| :--- | :---: | :--- | :--- |
+| **学历** (Education) | Yes | `["高中及以下", "大专", "本科", "硕士", "博士"]` | [education.json](dicts/education.json) |
+| **工作/行业/收入** (Job/Income) | Yes | Industry list & income range `[0, 10,000,000+]` or brackets | [industries.json](dicts/industries.json)<br>[income_brackets.json](dicts/income_brackets.json) |
+| **婚姻状况** (Marital Status) | Yes | `["未婚单身", "离异单身", "丧偶单身", "恋爱中/有伴侣", "已婚"]` | [marital_status.json](dicts/marital_status.json) |
+| **offspring** (Children) | No | Children custody/presence options | [offspring.json](dicts/offspring.json) |
+| **信用分/征信** (Credit Score) | No | Sesame Credit `[350, 950]` or rating list | [credit_rating.json](dicts/credit_rating.json) |
+| **family_background** (Family) | No | Structured siblings, parents social security & status | [family_background.json](dicts/family_background.json) |
+
+### 3. Physical & Health Traits (外在身心体征)
+
+| Field | Required | Range / Format |
+| :--- | :---: | :--- |
+| **身高** (Height) | No | Integer `[100, 250]` (cm) |
+| **weight** (Weight) | No | Integer `[30, 200]` (kg) |
+| **三围比例** (Measurements) | No | `[Bust, Waist, Hips]` where Bust: `[60, 130]`, Waist: `[45, 120]`, Hips: `[70, 130]` (cm) |
+| **健康状况** (Health) | No | Options defined in [health_status.json](dicts/health_status.json) |
+
+### 4. Lifestyle & Habits (生活习惯与日常社交)
+
+- **smokes** (Smoking Habit): [smokes.json](dicts/smokes.json)
+- **drinks** (Drinking Habit): [drinks.json](dicts/drinks.json)
+- **alcohol_frequency** (Drinking Freq): [alcohol_frequency.json](dicts/alcohol_frequency.json)
+- **drugs** (Drug/Med Usage): [drugs.json](dicts/drugs.json)
+- **diet** (Dietary Habits): [diet.json](dicts/diet.json)
+- **exercise** (Exercise Frequency): [exercise.json](dicts/exercise.json)
+- **travel_frequency** (Travel Frequency): [travel_frequency.json](dicts/travel_frequency.json)
+- **social_frequency** (Social Active Freq): [social_frequency.json](dicts/social_frequency.json)
+
+### 5. Interests & Hobbies (兴趣爱好)
+
+- **interest_tags** (Interests Tags): [interest_tags.json](dicts/interest_tags.json)
+- **hobbies** (Specific Hobbies): Free text, recommended limit 200 characters.
+- **music_pref** (Music Genres): [music_pref.json](dicts/music_pref.json)
+- **movie_pref** (Movie Genres): [movie_pref.json](dicts/movie_pref.json)
+- **pets** (Pets Likings): [pets.json](dicts/pets.json)
+
+### 6. Values & Psychology (思想观念与心理特质)
+
+- **性格/心理** (Personality): 16 MBTI Types [mbti.json](dicts/mbti.json)
+- **attachment_style** (Attachment): [attachment_style.json](dicts/attachment_style.json)
+- **values_priority** (Values Priority): Priority list of 5 pillars [values_priority.json](dicts/values_priority.json)
+- **消费观念** (Consumption View): [consumption_view.json](dicts/consumption_view.json)
+- **家庭观念** (Family View): [family_view.json](dicts/family_view.json)
+- **religion** (Religion): [religion.json](dicts/religion.json)
+- **political_views** (Political Views): [political_views.json](dicts/political_views.json)
+
+### 7. Relationship Orientation (情感态度与关系倾向)
+
+- **emotional_needs** (Emotional Needs): [emotional_needs.json](dicts/emotional_needs.json)
+- **relationship_history** (Dating History): Number of relationships `[0, 20]`, longest single time `[0, 120]` months.
+- **deal_breakers** (Dealbreakers/Redflags): [deal_breakers.json](dicts/deal_breakers.json)
+- **distance_tolerance** (Distance Tolerance): [distance_tolerance.json](dicts/distance_tolerance.json)
+- **willing_to_move** (Willingness to Relocate): [willing_to_move.json](dicts/willing_to_move.json)
+- **择偶要求** (Partner Requirement): Free text or filter criteria map.
+
+---
+
+## Regulating and Re-generating Dictionaries
+
+If the specification rules or allowed values change, you can update the script `scripts/generate_dicts.py` and run it from the root of this project:
+
+```bash
+python scripts/generate_dicts.py
+```

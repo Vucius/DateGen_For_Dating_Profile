@@ -1,0 +1,14 @@
+{
+  "sibling_status": [
+    "独生子女",
+    "有兄弟姐妹"
+  ],
+  "parents_social_security": [
+    "父母均有社保",
+    "均无社保"
+  ],
+  "parents_relationship": [
+    "父母和睦",
+    "父母离异"
+  ]
+}
