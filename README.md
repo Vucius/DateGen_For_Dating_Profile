@@ -6,7 +6,7 @@ This repository provides structured dictionaries, configuration files, and tools
 
 > [!IMPORTANT]
 > - 本项目的字典数据（如行政区划、民族、宗教、消费观念、信用评级等）和数值范围设计，主要是基于**中国大陆地区**的社会背景、统计数据及文化习惯进行制定的。如果您的应用面向其他国家或地域，请务必根据当地实际情况、法律法规和文化差异对相应字典和数据范围进行调整。
-> - 本项目及字典中的所有数据定义与统计范围**限制于 2025 年**。如在其他年份（历史年份或未来年份）使用，请根据当时的实际社会和经济状况调整数据范围。
+> - 本项目及字典中的所有数据定义与统计范围**以 2020 年为基准**。如在其他年份（历史年份或未来年份）使用，请根据当时的实际社会和经济状况调整数据范围。
 
 ---
 
@@ -22,7 +22,10 @@ DateGen_For_Dating_Profile/
 ├── dicts/                           # Standardized categorical dictionary files (JSON)
 │   ├── alcohol_frequency.json
 │   ├── attachment_style.json
+│   ├── china_regions_2020.json      # 2020 China 31 provinces, city tiers & GB/T 2260 codes
+│   ├── chinese_names_pool.json      # 2020 surname weights & cohort given-name pool
 │   ├── consumption_view.json
+│   ├── countries.json               # ISO 3166-1 country codes & names
 │   ├── credit_rating.json
 │   ├── deal_breakers.json
 │   ├── diet.json
@@ -56,8 +59,11 @@ DateGen_For_Dating_Profile/
 │   ├── values_priority.json
 │   └── willing_to_move.json
 ├── range_references/                # Reference documents explaining data ranges and intervals
-└── scripts/                         # Script directory
-    └── generate_dicts.py            # Script to generate dictionary JSON files
+├── scripts/                         # Script directory
+│   ├── generate_dicts.py            # Script to generate categorical dictionary JSON files
+│   └── generate_profiles.py         # Core 2020-baseline dating profile dataset generator
+└── tests/                           # Automated schema & statistical consistency tests
+    └── test_generate_profiles.py
 ```
 
 ---
@@ -74,7 +80,12 @@ The target output folder where generated profile datasets (e.g. JSON, CSV format
 Contains reference documents, explanations, standards, or criteria explaining value ranges and intervals for various profile fields.
 
 ### 4. `scripts/`
-Contains utility scripts, including `generate_dicts.py` which extracts and writes the dictionaries.
+Contains utility scripts:
+- `generate_dicts.py`: Extracts and writes the 35 categorical dictionary JSON files.
+- `generate_profiles.py`: Programmatically generates 2020-baseline simulated dating profile datasets (JSON, JSONL, CSV) with cross-field statistical coherence.
+
+### 5. `tests/`
+Contains automated tests verifying schema ranges, dictionary conformance, cross-field consistency, and 2020 statistical distributions.
 
 ---
 
@@ -86,12 +97,12 @@ Below is a summary of the profile attributes defined in the schema:
 
 | Field | Required | Format / Range / Allowed Values | Dictionary File |
 | :--- | :---: | :--- | :--- |
-| **姓名** (Name) | Yes | Free text (Length limit: 2 - 50 characters) | - |
+| **姓名** (Name) | Yes | Free text (Length limit: 2 - 50 characters) | [chinese_names_pool.json](dicts/chinese_names_pool.json) |
 | **性别** (Gender) | Yes | `["男", "女"]` | [gender.json](dicts/gender.json) |
 | **性取向** (Orientation) | Yes | `["异性恋", "同性恋", "双性恋"]` | [sexual_orientation.json](dicts/sexual_orientation.json) |
-| **年龄 / 生日** (Age/Birthday) | Yes | Age: `[18, 100]` (int)<br>Birthday: `[1926-01-01, 2008-12-31]` | - |
-| **国家** (Country) | Yes | ISO code (e.g. `"CN"`, `"US"`) or name in Chinese | - |
-| **户籍/工作生活地** (Location) | Yes | Administrative division codes or city name | - |
+| **年龄 / 生日** (Age/Birthday) | Yes | Age: `[18, 100]` (int)<br>Birthday: `[1920-01-01, 2002-12-31]` | - |
+| **国家** (Country) | Yes | ISO code (e.g. `"CN"`, `"US"`) or name in Chinese | [countries.json](dicts/countries.json) |
+| **户籍/工作生活地** (Location) | Yes | Administrative division codes or city name | [china_regions_2020.json](dicts/china_regions_2020.json) |
 | **照片/头像** (Avatar) | No | Image file, URL, or empty string | - |
 | **种族/民族** (Race/Ethnicity) | No | 56 Chinese ethnic groups or international race groups | [race_ethnicity.json](dicts/race_ethnicity.json) |
 | **语言能力** (Languages) | No | Multiselect list of languages | [languages.json](dicts/languages.json) |
@@ -156,10 +167,38 @@ Below is a summary of the profile attributes defined in the schema:
 
 ---
 
+## Generating Simulated Dating Profile Datasets
+
+Run `scripts/generate_profiles.py` from the project root (pure Python 3 standard library, no third-party dependencies):
+
+```bash
+# Generate 1,000 urban dating profiles (JSON, reproducible seed)
+python3 scripts/generate_profiles.py -n 1000 --preset urban_dating --format json --seed 2020
+
+# Generate Tier-1 elite dating profiles in all formats (JSON + JSONL + CSV)
+python3 scripts/generate_profiles.py -n 500 --preset tier1_elite --format all --seed 42
+
+# Generate general population 2020 baseline with 10% optional field missingness
+python3 scripts/generate_profiles.py -n 1000 --preset general_population --missing-rate 0.10 --format csv
+```
+
+Available presets:
+- `urban_dating` (default): 通用城市相亲/交友用户分布（2020 基准，主体 18–45 岁）
+- `tier1_elite`: 一线/新一线高学历相亲用户分布
+- `general_population`: 2020 年全国成年人口通用基准抽样（18–100 岁）
+
+### Running Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+---
+
 ## Regulating and Re-generating Dictionaries
 
 If the specification rules or allowed values change, you can update the script `scripts/generate_dicts.py` and run it from the root of this project:
 
 ```bash
-python scripts/generate_dicts.py
+python3 scripts/generate_dicts.py
 ```
