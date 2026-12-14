@@ -59,6 +59,8 @@ DateGen_For_Dating_Profile/
 │   ├── values_priority.json
 │   └── willing_to_move.json
 ├── range_references/                # Reference documents explaining data ranges and intervals
+│   ├── SOURCES.md                   # Master data source & authority registry for all 38 dicts
+│   └── Archive/                     # 2020-baseline statistical digests, PDFs & snapshots
 ├── scripts/                         # Script directory
 │   ├── generate_dicts.py            # Script to generate categorical dictionary JSON files
 │   └── generate_profiles.py         # Core 2020-baseline dating profile dataset generator
@@ -77,7 +79,9 @@ Contains standardized categorical values, options, and structured JSON structure
 The target output folder where generated profile datasets (e.g. JSON, CSV formats) will be saved.
 
 ### 3. `range_references/`
-Contains reference documents, explanations, standards, or criteria explaining value ranges and intervals for various profile fields.
+Contains reference documents, explanations, standards, or criteria explaining value ranges and intervals for various profile fields:
+- [SOURCES.md](range_references/SOURCES.md): Master traceability table mapping all 38 dictionaries and non-dictionary fields to their 2020-baseline statistical sources, authority tiers, standards, and scope/methodology notes.
+- `Archive/`: Structured statistical digests (`.md`) and archived first-hand reports (`.pdf`, `.mhtml`).
 
 ### 4. `scripts/`
 Contains utility scripts:
