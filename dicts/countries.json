@@ -3,7 +3,8 @@
     "standard": "ISO 3166-1 alpha-2",
     "baseline_year": 2020,
     "default_country": "CN",
-    "note": "默认中国大陆模拟场景以 CN 为主体（建议 96%-100%），其余国家/地区用于海外华人、留学生或跨国交友场景扩展，并附带主要海外常住城市映射。"
+    "note": "默认中国大陆模拟场景以 CN 为主体（建议 96%-100%），其余国家/地区用于海外华人、留学生或跨国交友场景扩展，并附带主要海外常住城市映射。",
+    "zero_weight_note": "default_weight 为 0.0 的 12 个条目（HK/MO/TW/SE/IE/AE/VN/ID/PH/IN/BR/MX）仅作为词表保留，默认模式下不会被抽样；如需启用请显式赋予正权重并重新归一化。default_weight 属于三级（建模假设），非官方统计。"
   },
   "countries": [
     {"code": "CN", "name_zh": "中国", "name_en": "China", "default_weight": 0.96, "major_cities": []},

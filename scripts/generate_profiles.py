@@ -21,15 +21,22 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import hashlib
 import itertools
 import json
 import math
+import platform
 import random
+import subprocess
+import sys
 from pathlib import Path
-from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Set, Tuple
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import dategen_rules as R  # noqa: E402
 
-BASELINE_YEAR = 2020
+GENERATOR_VERSION = "2.0.0"
+BASELINE_YEAR = R.BASELINE_YEAR
 VALID_PRESETS = ("urban_dating", "tier1_elite", "general_population")
 
 # 10 minority groups traditionally associated with Islam in China
@@ -163,7 +170,7 @@ TIER_INCOME_MULTIPLIER: Dict[str, float] = {
     "五线": 0.62,
 }
 
-EDUCATION_ORDER = ["高中及以下", "大专", "本科", "硕士", "博士"]
+EDUCATION_ORDER = list(R.EDUCATION_ORDER)
 EDUCATION_INCOME_MULTIPLIER: Dict[str, float] = {
     "高中及以下": 0.72,
     "大专": 0.86,
@@ -173,11 +180,37 @@ EDUCATION_INCOME_MULTIPLIER: Dict[str, float] = {
 }
 
 # MBTI non-uniform weights from range_references/Archive/中国人群MBTI人格类型分布与网络画像报告.md
+# The digest's suggested vector sums to 0.94; the values below are that vector normalized
+# (w / 0.94, rounded to 4 d.p.) so the documented numbers equal the effective probabilities.
 MBTI_WEIGHTS: Dict[str, float] = {
-    "INFP": 0.11, "ENFP": 0.09, "ISFJ": 0.08, "ESFJ": 0.08,
-    "INFJ": 0.07, "INTP": 0.07, "ISFP": 0.06, "ISTJ": 0.06,
-    "ENFJ": 0.06, "ESTJ": 0.05, "INTJ": 0.04, "ENTP": 0.04,
-    "ISTP": 0.04, "ESTP": 0.03, "ESFP": 0.03, "ENTJ": 0.03,
+    "INFP": 0.1170, "ENFP": 0.0957, "ISFJ": 0.0851, "ESFJ": 0.0851,
+    "INFJ": 0.0745, "INTP": 0.0745, "ISFP": 0.0638, "ISTJ": 0.0638,
+    "ENFJ": 0.0638, "ESTJ": 0.0532, "INTJ": 0.0426, "ENTP": 0.0426,
+    "ISTP": 0.0426, "ESTP": 0.0319, "ESFP": 0.0319, "ENTJ": 0.0319,
+}
+
+# 2020 7th Census adult (18+) age structure. 18-64 from 公报第五号 5-yr groups (18-19 = 2/5 of
+# 15-19); 65+ from 《中国人口普查年鉴-2020》 5-yr groups (65-69: 74.01M, 70-74: 49.59M,
+# 75-79: 31.24M, 80-84: 20.38M, 85-89: 10.83M, 90-94: 3.65M, 95-100: ~0.94M). Unit: 10k persons.
+GENERAL_POP_AGE_BRACKETS: List[Tuple[Tuple[int, int], float]] = [
+    ((18, 19), 2907.4), ((20, 24), 7494.2), ((25, 29), 9184.7), ((30, 34), 12414.5),
+    ((35, 39), 9901.3), ((40, 44), 9295.5), ((45, 49), 11422.5), ((50, 54), 12116.4),
+    ((55, 59), 10140.1), ((60, 64), 7332.9), ((65, 69), 7400.6), ((70, 74), 4959.0),
+    ((75, 79), 3123.9), ((80, 84), 2038.3), ((85, 89), 1082.7), ((90, 94), 365.3),
+    ((95, 100), 93.9),
+]
+
+# Proxy within-province city weights by 2020 commercial tier (三级·建模估算). The regions dict
+# has no city-level census population, so larger-tier cities are up-weighted instead of
+# uniform sampling (which over-represented small prefecture cities).
+HUKOU_CITY_TIER_WEIGHT: Dict[str, float] = {
+    "一线": 3.0, "新一线": 2.4, "二线": 1.8, "三线": 1.3, "四线": 1.0, "五线": 0.8,
+}
+
+# Male smoking relative risk by education (relative to 大专 = 1.0; 三级·建模估算 consistent
+# with the documented inverse education gradient in Chinese adult tobacco surveys).
+SMOKING_EDU_FACTOR: Dict[str, float] = {
+    "高中及以下": 1.15, "大专": 1.0, "本科": 0.82, "硕士": 0.70, "博士": 0.62,
 }
 
 HOBBY_PHRASES_BY_TAG: Dict[str, List[str]] = {
@@ -237,8 +270,9 @@ PARTNER_TRAIT_POOL = [
 
 # Optional fields eligible for nulling when missing_rate > 0.
 # Strongly coupled fields are grouped so they drop together cleanly.
+# NOTE: `offspring` is REQUIRED (data format specification.org lists no '空' option).
 OPTIONAL_SINGLE_FIELDS = [
-    "race_ethnicity", "languages", "offspring", "family_background", "health_status",
+    "race_ethnicity", "languages", "family_background", "health_status",
     "diet", "travel_frequency", "social_frequency", "interest_tags", "hobbies",
     "music_pref", "movie_pref", "pets", "mbti", "attachment_style", "values_priority",
     "consumption_view", "family_view", "political_views", "emotional_needs",
@@ -289,16 +323,7 @@ def _weighted_sample_without_replacement(
     return result
 
 
-def _income_to_bracket(annual_income: int) -> str:
-    if annual_income < 100_000:
-        return "10万以下"
-    if annual_income < 200_000:
-        return "10-20万"
-    if annual_income < 300_000:
-        return "20-30万"
-    if annual_income < 500_000:
-        return "30-50万"
-    return "50万以上"
+_income_to_bracket = R.income_to_bracket
 
 
 class DatingProfileGenerator:
@@ -355,7 +380,11 @@ class DatingProfileGenerator:
     def _prepare_indexes(self) -> None:
         regions = self.dicts["china_regions_2020"]
         self.provinces: List[Dict[str, Any]] = regions["provinces"]
-        self.province_weights: List[float] = [p["pop_weight_2020"] for p in self.provinces]
+        # pop_weight_2020 sums to ~0.9984 (31 provinces exclude ~2M active military);
+        # normalize explicitly so effective probabilities are exactly the documented shares.
+        raw_pw = [float(p["pop_weight_2020"]) for p in self.provinces]
+        pw_total = sum(raw_pw)
+        self.province_weights: List[float] = [w / pw_total for w in raw_pw]
         self.tier_cities: Dict[str, List[Tuple[Dict[str, Any], Dict[str, Any]]]] = {
             "一线": [], "新一线": [], "二线": [], "三线": [], "四线": [], "五线": [],
         }
@@ -386,15 +415,18 @@ class DatingProfileGenerator:
         return _weighted_choice(self.rng, self.dicts["gender"], weights)
 
     def _gen_age_and_birthday(self) -> Tuple[int, str]:
+        # Brackets are narrow enough that within-bracket uniform sampling does not distort
+        # the tail (previous (75,100)/(50,100) uniform brackets made 99-year-olds as common
+        # as 76-year-olds).
         if self.preset == "general_population":
-            brackets = [(18, 24), (25, 29), (30, 34), (35, 39), (40, 49), (50, 59), (60, 74), (75, 100)]
-            weights = [0.10, 0.09, 0.12, 0.10, 0.20, 0.21, 0.14, 0.04]
+            brackets = [b for b, _ in GENERAL_POP_AGE_BRACKETS]
+            weights = [w for _, w in GENERAL_POP_AGE_BRACKETS]
         elif self.preset == "tier1_elite":
             brackets = [(18, 24), (25, 29), (30, 34), (35, 39), (40, 49), (50, 60)]
             weights = [0.14, 0.40, 0.28, 0.12, 0.05, 0.01]
-        else:  # urban_dating
-            brackets = [(18, 24), (25, 29), (30, 34), (35, 39), (40, 49), (50, 100)]
-            weights = [0.24, 0.34, 0.22, 0.10, 0.07, 0.03]
+        else:  # urban_dating (digest: 50+ total 3%, decaying with age)
+            brackets = [(18, 24), (25, 29), (30, 34), (35, 39), (40, 49), (50, 54), (55, 59), (60, 69), (70, 80)]
+            weights = [0.24, 0.34, 0.22, 0.10, 0.07, 0.016, 0.009, 0.004, 0.001]
 
         lo, hi = _weighted_choice(self.rng, brackets, weights)
         age = self.rng.randint(lo, hi)
@@ -514,7 +546,11 @@ class DatingProfileGenerator:
     def _gen_locations(self, country: str) -> Tuple[Dict[str, str], Dict[str, str]]:
         # Hukou follows 2020 provincial population shares
         hukou_prov = _weighted_choice(self.rng, self.provinces, self.province_weights)
-        hukou_city = self.rng.choice(hukou_prov["cities"])
+        hukou_city = _weighted_choice(
+            self.rng,
+            hukou_prov["cities"],
+            [HUKOU_CITY_TIER_WEIGHT.get(c.get("tier_2020", "三线"), 1.0) for c in hukou_prov["cities"]],
+        )
         hukou_loc = self._format_cn_location(hukou_prov, hukou_city)
 
         # Overseas residents live in a matching city of their country
@@ -574,26 +610,34 @@ class DatingProfileGenerator:
         if self.preset == "tier1_elite":
             weights = [0.03, 0.12, 0.55, 0.25, 0.05]
         elif self.preset == "general_population":
-            if age >= 55:
-                weights = [0.78, 0.13, 0.08, 0.008, 0.002]
-            elif age >= 40:
-                weights = [0.58, 0.20, 0.19, 0.025, 0.005]
+            # Calibrated to 7th Census: college+ (大专及以上) ≈ 15,467 per 100k total population,
+            # i.e. ~19-20% of adults 18+, with a steep cohort gradient (三级·按队列分解建模; the
+            # per-age split is a modeling assumption, the adult total is the official anchor).
+            if age >= 65:
+                weights = [0.950, 0.030, 0.018, 0.0015, 0.0005]
+            elif age >= 55:
+                weights = [0.930, 0.045, 0.023, 0.0015, 0.0005]
+            elif age >= 45:
+                weights = [0.870, 0.070, 0.054, 0.005, 0.001]
+            elif age >= 35:
+                weights = [0.750, 0.110, 0.115, 0.022, 0.003]
+            elif age >= 25:
+                weights = [0.600, 0.170, 0.190, 0.035, 0.005]
             else:
-                weights = [0.35, 0.26, 0.33, 0.052, 0.008]
+                weights = [0.550, 0.220, 0.210, 0.020, 0.000]
         else:  # urban_dating
             if city_tier in ("一线", "新一线", "海外"):
                 weights = [0.08, 0.20, 0.52, 0.17, 0.03]
             else:
                 weights = [0.18, 0.28, 0.43, 0.095, 0.015]
 
-        # Strict minimum completed-degree age constraints in Mainland China
-        if age < 21:
-            # 18-20 yrs: completed High School or Junior College (undergrads in school carry industry="学生")
-            weights = [max(weights[0], 0.55), max(weights[1], 0.45), 0.0, 0.0, 0.0]
-        elif age < 23:
-            weights = [weights[0], weights[1], weights[2], 0.0, 0.0]
-        elif age < 26:
-            weights = [weights[0], weights[1], weights[2], weights[3], 0.0]
+        # Strict minimum completed-degree age constraints (shared with the validator)
+        weights = [
+            w if age >= R.EDUCATION_MIN_AGE[lvl] else 0.0
+            for w, lvl in zip(weights, R.EDUCATION_ORDER)
+        ]
+        if sum(weights[1:]) == 0.0:
+            weights[0] = 1.0
         return _weighted_choice(self.rng, edu_opts, weights)
 
     def _gen_languages(self, education: str, age: int, hukou_prov: str, cur_prov: str, country: str) -> List[str]:
@@ -637,7 +681,8 @@ class DatingProfileGenerator:
         gender: str,
         education: str,
         city_tier: str,
-    ) -> Tuple[str, int, str]:
+    ) -> Tuple[str, int, str, bool]:
+        """Returns (industry, annual_income, income_bracket, is_retired)."""
         industries = self.dicts["industries"]
 
         # Retirement transition (China statutory retirement: ~60M / 55F; >=65 predominantly retired)
@@ -655,7 +700,7 @@ class DatingProfileGenerator:
             adj_median = base_pension * (0.55 + 0.45 * tier_mult) * (0.75 + 0.25 * edu_mult)
             raw = self.rng.lognormvariate(math.log(max(adj_median, 8_000)), 0.50)
             income = int(_clamp(round(raw, -3), 0, 450_000))
-            return industry, income, _income_to_bracket(income)
+            return industry, income, _income_to_bracket(income), True
 
         if self.preset == "general_population":
             base_weights = dict(GENERAL_POP_INDUSTRY_WEIGHTS)
@@ -683,6 +728,13 @@ class DatingProfileGenerator:
         elif age <= 21:
             base_weights["学生"] = 0.58 if self.preset != "general_population" else 0.36
         if education == "博士":
+            base_weights["学生"] = 0.0  # a completed doctorate is no longer a student
+        if age > R.CIVIL_SERVICE_MAX_AGE:
+            base_weights["公务员/公共服务"] = 0.0
+        if age < R.PROFESSIONAL_MIN_AGE:
+            for gated in R.YOUNG_PROFESSIONAL_GATED:
+                base_weights[gated] = 0.0
+        if education == "博士":
             base_weights["教育/科研"] *= 3.5
             base_weights["医疗/健康/生物"] *= 2.0
             base_weights["互联网/IT"] *= 1.8
@@ -707,12 +759,12 @@ class DatingProfileGenerator:
             raw = self.rng.lognormvariate(math.log(max(adj_median, 15_000)), sigma)
             income = int(_clamp(round(raw, -3), 0, 10_000_000))
 
-        return industry, income, _income_to_bracket(income)
+        return industry, income, _income_to_bracket(income), False
 
     def _gen_marital_and_offspring(self, age: int, gender: str) -> Tuple[str, str]:
         # ["未婚单身", "离异单身", "丧偶单身", "恋爱中/有伴侣", "已婚"]
         statuses = self.dicts["marital_status"]
-        below_legal_marriage_age = (gender == "男" and age < 22) or (gender == "女" and age < 20)
+        below_legal_marriage_age = age < R.LEGAL_MARRIAGE_AGE[gender]
 
         if below_legal_marriage_age:
             weights = [0.80, 0.0, 0.0, 0.20, 0.0] if self.preset == "general_population" else [0.91, 0.0, 0.0, 0.09, 0.0]
@@ -751,9 +803,10 @@ class DatingProfileGenerator:
             off_weights = [0.44, 0.34, 0.22] if gender == "女" else [0.46, 0.26, 0.28]
             offspring = _weighted_choice(self.rng, off_opts, off_weights)
         elif marital_status == "丧偶单身":
-            offspring = _weighted_choice(self.rng, off_opts, [0.25, 0.70, 0.05])
-        else:  # 已婚
-            off_weights = [0.25, 0.73, 0.02] if age >= 28 else [0.65, 0.34, 0.01]
+            # "对方抑养" is impossible when the other parent is deceased
+            offspring = _weighted_choice(self.rng, off_opts, [0.25, 0.75, 0.0])
+        else:  # 已婚: children live within the current marriage ("对方抑养" is ill-defined)
+            off_weights = [0.25, 0.75, 0.0] if age >= 28 else [0.65, 0.35, 0.0]
             offspring = _weighted_choice(self.rng, off_opts, off_weights)
 
         return marital_status, offspring
@@ -766,13 +819,7 @@ class DatingProfileGenerator:
             weights = [0.40, 0.10, 0.02, 0.18, 0.30]
         rating = _weighted_choice(self.rng, ratings, weights)
 
-        score_ranges = {
-            "征信优秀/无逾期": (720, 860),
-            "征信较好": (660, 730),
-            "征信一般": (580, 660),
-            "有少许逾期已还清": (550, 630),
-            "有严重逾期/黑名单": (350, 540),
-        }
+        score_ranges = R.CREDIT_SCORE_RANGES
         lo, hi = score_ranges[rating]
         mid = (lo + hi) / 2.0
         sd = (hi - lo) / 4.0
@@ -797,10 +844,16 @@ class DatingProfileGenerator:
             "parents_relationship": parents_rel,
         }
 
-    def _gen_physical(self, gender: str) -> Tuple[int, int, List[int], float]:
-        """Height, weight, anatomically consistent [bust, waist, hips], and BMI."""
+    def _gen_physical(self, gender: str, age: int) -> Tuple[int, int, List[int], float]:
+        """Height, weight, anatomically consistent [bust, waist, hips], and BMI.
+
+        Height anchors (169.7 / 158.0 cm) are the 18-44 means of the 2020 nutrition report
+        (2015-2019 surveillance). Older cohorts are shorter (secular trend + age-related
+        loss); a linear decrement above 44 is applied (三级·建模估算, ~3 cm at age 70).
+        """
+        cohort_drop = max(0, age - 44)
         if gender == "男":
-            height = int(_clamp(round(self.rng.gauss(169.7, 6.5)), 150, 200))
+            height = int(_clamp(round(self.rng.gauss(169.7 - 0.12 * cohort_drop, 6.5)), 150, 200))
             bmi = _clamp(self.rng.gauss(23.5, 3.4), 16.5, 35.5)
             weight = int(_clamp(round(bmi * (height / 100.0) ** 2), 30, 200))
             bust = int(_clamp(round(self.rng.gauss(93.0 + (height - 170) * 0.28 + (bmi - 23.5) * 1.55, 3.2)), 76, 130))
@@ -809,12 +862,12 @@ class DatingProfileGenerator:
             max_waist = min(118, bust - 2, hips - 2)
             waist = int(_clamp(waist_raw, 60, max(60, max_waist)))
         else:
-            height = int(_clamp(round(self.rng.gauss(158.0, 6.0)), 140, 185))
+            height = int(_clamp(round(self.rng.gauss(158.0 - 0.10 * cohort_drop, 6.0)), 140, 185))
             bmi = _clamp(self.rng.gauss(22.0, 3.0), 15.8, 33.5)
             weight = int(_clamp(round(bmi * (height / 100.0) ** 2), 30, 200))
             bust = int(_clamp(round(self.rng.gauss(84.0 + (height - 158) * 0.22 + (bmi - 22.0) * 1.40, 2.8)), 70, 125))
-            hips_raw = round(self.rng.gauss(90.5 + (height - 158) * 0.25 + (bmi - 22.0) * 1.50, 2.8))
-            hips = int(_clamp(max(hips_raw, bust + 1), 76, 130))
+            # No forced hips > bust: both orderings occur naturally (only waist is constrained)
+            hips = int(_clamp(round(self.rng.gauss(90.5 + (height - 158) * 0.25 + (bmi - 22.0) * 1.50, 2.8)), 76, 130))
             waist_raw = round(self.rng.gauss(69.5 + (height - 158) * 0.18 + (bmi - 22.0) * 1.85, 2.6))
             margin = 2 if bmi >= 31.0 else 4
             max_waist = min(116, bust - margin, hips - margin - 2)
@@ -941,14 +994,28 @@ class DatingProfileGenerator:
         gender: str,
         annual_income: int,
         mbti: str,
+        education: str,
+        religion: str,
+        diet: List[str],
     ) -> Dict[str, str]:
+        # Smoking: gender x preset base rate, modulated by the inverse education gradient.
+        # Base smoker rates are set so the preset-level male rate matches the digest anchors
+        # (general ≈ 50% [2018 CATS 50.5%], urban/elite ≈ 32-35%).
         if gender == "男":
-            s_weights = [0.50, 0.18, 0.32] if self.preset == "general_population" else [0.65, 0.20, 0.15]
+            base_smoker = 0.455 if self.preset == "general_population" else 0.38
+            occasional_share = 0.36 if self.preset == "general_population" else 0.57
         else:
-            s_weights = [0.96, 0.03, 0.01]
+            # 2018 CATS female rate 2.1% (general); slightly higher in urban dating samples
+            base_smoker = 0.019 if self.preset == "general_population" else 0.03
+            occasional_share = 0.65
+        smoker_p = _clamp(base_smoker * SMOKING_EDU_FACTOR[education], 0.0, 0.95)
+        s_weights = [1.0 - smoker_p, smoker_p * occasional_share, smoker_p * (1.0 - occasional_share)]
         smokes = _weighted_choice(self.rng, self.dicts["smokes"], s_weights)
 
-        if gender == "男":
+        if "清真饮食" in diet or religion == "伊斯兰教":
+            # Declared Islamic adherence / halal diet implies abstinence from alcohol
+            d_weights = [1.0, 0.0, 0.0]
+        elif gender == "男":
             d_weights = [0.32, 0.52, 0.16]
         else:
             d_weights = [0.62, 0.35, 0.03]
@@ -957,12 +1024,20 @@ class DatingProfileGenerator:
         if drinks == "从不饮酒":
             alcohol_freq = "从不"
         elif drinks == "偶尔饮/社交饮":
-            alcohol_freq = _weighted_choice(self.rng, ["从不", "每月几次", "每周几次"], [0.02, 0.78, 0.20])
+            alcohol_freq = _weighted_choice(self.rng, ["每月几次", "每周几次"], [0.80, 0.20])
         else:
             alcohol_freq = _weighted_choice(self.rng, ["每月几次", "每周几次", "每天"], [0.10, 0.68, 0.22])
 
         drugs = _weighted_choice(self.rng, self.dicts["drugs"], [0.995, 0.004, 0.001])
-        exercise = _weighted_choice(self.rng, self.dicts["exercise"], [0.13, 0.27, 0.38, 0.22])
+        # ["从不运动", "偶尔运动(每周1次以下)", "规律运动(每周1-3次)", "运动达人(每周4次以上)"]
+        if self.preset == "general_population":
+            # National adults: 经常锻炼 (>=3x/week) ≈ 30% (2020 全民健身公报, adult); the
+            # dictionary's 4+/week bucket + part of the 1-3/week bucket cover that population.
+            ex_weights = [0.28, 0.27, 0.30, 0.15]
+        else:
+            # Urban youth (18-39) distribution from the fitness digest
+            ex_weights = [0.13, 0.27, 0.38, 0.22]
+        exercise = _weighted_choice(self.rng, self.dicts["exercise"], ex_weights)
 
         if annual_income >= 250_000:
             t_weights = [0.14, 0.46, 0.35, 0.05]
@@ -1012,12 +1087,18 @@ class DatingProfileGenerator:
         )
         return list(choice)
 
+    def _filter_phrases(self, phrases: List[str], blocked: Tuple[str, ...]) -> List[str]:
+        return [p for p in phrases if not R.contains_any(p, blocked)] if blocked else list(phrases)
+
     def _gen_interests(
         self,
         gender: str,
         age: int,
         industry: str,
+        is_retired: bool,
         exercise: str,
+        drinks: str,
+        diet: List[str],
         family_view: str,
         social_freq: str,
     ) -> Dict[str, Any]:
@@ -1025,6 +1106,8 @@ class DatingProfileGenerator:
         tag_weights = [0.42, 0.40, 0.24, 0.46, 0.36, 0.58]
         if exercise in ("规律运动(每周1-3次)", "运动达人(每周4次以上)"):
             tag_weights[0] *= 1.5
+        elif exercise == "从不运动":
+            tag_weights[0] = 0.0  # never-exercisers do not list outdoor sports as an interest
         if gender == "男":
             tag_weights[1] *= 1.25
             tag_weights[2] *= 1.6
@@ -1033,7 +1116,9 @@ class DatingProfileGenerator:
             tag_weights[4] *= 1.2
         if industry == "互联网/IT":
             tag_weights[2] *= 1.8
-        if age > 40:
+        if age >= 60:
+            tag_weights[1] *= 0.10
+        elif age > 40:
             tag_weights[1] *= 0.35
 
         k_tags = self.rng.randint(2, 4)
@@ -1041,24 +1126,50 @@ class DatingProfileGenerator:
 
         pets = self._gen_pets(family_view)
 
-        # Synthesize rich, diverse free-text hobbies (<=200 chars)
+        # Semantic filters so free text never contradicts structured attributes
+        blocked: Tuple[str, ...] = ()
+        if drinks == "从不饮酒" or "清真饮食" in diet:
+            blocked += R.ALCOHOL_KEYWORDS
+        if "素食主义" in diet:
+            blocked += R.MEAT_KEYWORDS
+        if exercise == "从不运动":
+            blocked += R.EXERCISE_KEYWORDS
+        if age >= R.YOUTH_CULTURE_MIN_AGE:
+            blocked += R.YOUTH_CULTURE_KEYWORDS
+        if age > R.INTENSE_SPORT_MAX_AGE:
+            blocked += R.INTENSE_SPORT_KEYWORDS
+
         phrases: List[str] = []
         for tag in interest_tags:
-            phrases.append(self.rng.choice(HOBBY_PHRASES_BY_TAG[tag]))
+            candidates = [x for x in self._filter_phrases(HOBBY_PHRASES_BY_TAG[tag], blocked) if x not in phrases]
+            if candidates:
+                phrases.append(self.rng.choice(candidates))
         # Optionally sample a second detail from the primary tag for higher uniqueness
-        if len(phrases) < 4 and self.rng.random() < 0.45:
-            extra_candidates = [x for x in HOBBY_PHRASES_BY_TAG[interest_tags[0]] if x not in phrases]
+        if phrases and len(phrases) < 4 and self.rng.random() < 0.45:
+            extra_candidates = [
+                x for x in self._filter_phrases(HOBBY_PHRASES_BY_TAG[interest_tags[0]], blocked) if x not in phrases
+            ]
             if extra_candidates:
                 phrases.append(self.rng.choice(extra_candidates))
+        if not phrases:
+            phrases.append("散步晒太阳")
+
+        # Occupation-aware lead-ins (students / retirees never say "下班后")
+        if industry == "学生":
+            lead, after, outside = "课余时间", "下课后", "学业之外"
+        elif is_retired:
+            lead, after, outside = "退休后的日子里", "平日里", "闲暇时"
+        else:
+            lead, after, outside = "工作之余", "下班后", "工作之外"
 
         closing = self.rng.choice(HOBBY_CLOSINGS)
         pet_bit = ""
-        if any(p in ("喜欢猫", "喜欢狗", "猫狗双全") for p in pets) and self.rng.random() < 0.25:
+        if any(p in R.POSITIVE_PETS for p in pets) and self.rng.random() < 0.25:
             pet_bit = "平时也是个资深撸宠爱好者，"
 
         if len(phrases) >= 4:
             templates = [
-                f"工作之余喜欢{phrases[0]}和{phrases[1]}，周末经常安排{phrases[2]}，偶尔也会{phrases[3]}。{closing}",
+                f"{lead}喜欢{phrases[0]}和{phrases[1]}，周末经常安排{phrases[2]}，偶尔也会{phrases[3]}。{closing}",
                 f"{pet_bit}日常最常做的事是{phrases[0]}、{phrases[1]}，假期偏爱{phrases[2]}或者{phrases[3]}。{closing}",
                 f"兴趣比较杂，平时会{phrases[0]}、{phrases[1]}，闲下来就{phrases[2]}，也挺喜欢{phrases[3]}。{closing}",
             ]
@@ -1072,16 +1183,21 @@ class DatingProfileGenerator:
                 templates = [
                     f"平时喜欢{phrases[0]}、{phrases[1]}，周末有空会去{phrases[2]}。{closing}",
                     f"业余时间偏爱{phrases[0]}和{phrases[1]}，休息日经常{phrases[2]}。{closing}",
-                    f"{pet_bit}下班后经常{phrases[0]}，周末喜欢约朋友{phrases[1]}，偶尔也会去{phrases[2]}。{closing}",
+                    f"{pet_bit}{after}经常{phrases[0]}，周末喜欢约朋友{phrases[1]}，偶尔也会去{phrases[2]}。{closing}",
                     f"生活里离不开{phrases[0]}和{phrases[1]}，天气好的时候特别想去{phrases[2]}。{closing}",
                     f"闲暇时最大的乐趣是{phrases[0]}，也会抽空{phrases[1]}、{phrases[2]}。{closing}",
                 ]
-        else:
+        elif len(phrases) == 2:
             templates = [
                 f"平时喜欢{phrases[0]}，周末经常{phrases[1]}。{closing}",
                 f"{pet_bit}空闲时间主要用来{phrases[0]}，偶尔也会{phrases[1]}放松一下。{closing}",
                 f"生活比较简单，平时爱{phrases[0]}，休假时喜欢{phrases[1]}。{closing}",
-                f"工作之外热衷于{phrases[0]}，也一直保持着{phrases[1]}的习惯。{closing}",
+                f"{outside}热衷于{phrases[0]}，也一直保持着{phrases[1]}的习惯。{closing}",
+            ]
+        else:
+            templates = [
+                f"生活比较简单，{lead}最喜欢{phrases[0]}。{closing}",
+                f"{pet_bit}{outside}的爱好不多，主要是{phrases[0]}。{closing}",
             ]
         hobbies = self.rng.choice(templates).strip()[:200]
 
@@ -1117,18 +1233,26 @@ class DatingProfileGenerator:
         height_cm: int,
         education: str,
         marital_status: str,
+        country: str,
         smokes: str,
         drinks: str,
         pets: List[str],
         family_view: str,
+        hidden: Set[str],
     ) -> Dict[str, Any]:
+        """Relationship attributes + partner preference.
+
+        `hidden` is the set of fields that will be masked (missing) in the final record.
+        partner_preference is derived ONLY from fields that remain visible, so masking a
+        source field never leaves a deterministic copy of it behind (no data leakage).
+        """
         en_opts = self.dicts["emotional_needs"]
         en_w = [0.62, 0.68, 0.54, 0.55 if age >= 30 else 0.40]
         emotional_needs = _weighted_sample_without_replacement(self.rng, en_opts, en_w, self.rng.randint(1, 3))
 
         # Relationship history strictly bounded by age & marital_status
         max_rel_for_age = min(20, max(1, (age - 16) // 2 + 1))
-        if marital_status in ("离异单身", "丧偶单身", "恋爱中/有伴侣", "已婚"):
+        if marital_status in R.PARTNERED_STATUSES:
             raw_cnt = _weighted_choice(self.rng, [1, 2, 3, 4, 5, 6], [0.30, 0.34, 0.20, 0.09, 0.05, 0.02])
             rel_count = max(1, min(raw_cnt, max_rel_for_age))
         else:
@@ -1138,13 +1262,15 @@ class DatingProfileGenerator:
                 raw_cnt = _weighted_choice(self.rng, [0, 1, 2, 3, 4, 5, 6, 8], [0.16, 0.26, 0.28, 0.15, 0.08, 0.04, 0.02, 0.01])
             rel_count = min(raw_cnt, max_rel_for_age)
 
-        max_possible_months = min(120, max(0, (age - 18) * 12))
+        adult_m = R.adult_months(age)
         if rel_count == 0:
-            longest_single = max_possible_months
+            longest_single = min(120, adult_m)
         else:
+            # Anyone with >=1 relationship cannot have been single for their entire adulthood
+            cap = min(120, max(0, adult_m - 3)) if adult_m <= 120 else 120
             band = _weighted_choice(self.rng, [(0, 12), (13, 36), (37, 72), (73, 120)], [0.28, 0.34, 0.26, 0.12])
-            lo_m = min(band[0], max_possible_months)
-            hi_m = min(band[1], max_possible_months)
+            lo_m = min(band[0], cap)
+            hi_m = min(band[1], cap)
             longest_single = self.rng.randint(lo_m, max(lo_m, hi_m))
 
         relationship_history = {
@@ -1156,22 +1282,44 @@ class DatingProfileGenerator:
         db_w = [0.95, 0.93, 0.65, 0.58, 0.72]
         deal_breakers = _weighted_sample_without_replacement(self.rng, db_opts, db_w, self.rng.randint(2, 4))
 
-        distance_tolerance = _weighted_choice(
-            self.rng, self.dicts["distance_tolerance"], [0.28, 0.46, 0.18, 0.06, 0.02]
-        )
+        if country != "CN":
+            # Overseas residents: no Mainland district/province hierarchy applies
+            distance_tolerance = _weighted_choice(self.rng, list(R.OVERSEAS_DISTANCE_OPTIONS), [0.50, 0.50])
+        else:
+            distance_tolerance = _weighted_choice(
+                self.rng, self.dicts["distance_tolerance"], [0.28, 0.46, 0.18, 0.06, 0.02]
+            )
         willing_to_move = _weighted_choice(
             self.rng, self.dicts["willing_to_move"], [0.10, 0.62, 0.28]
         )
 
-        # Partner preference derived logically from self profile
+        base = {
+            "emotional_needs": emotional_needs,
+            "relationship_history": relationship_history,
+            "deal_breakers": deal_breakers,
+            "distance_tolerance": distance_tolerance,
+            "willing_to_move": willing_to_move,
+        }
+
+        # Married people are not seeking partners: partner_preference is structurally N/A
+        if marital_status == "已婚":
+            base["partner_preference"] = None
+            return base
+
+        height_known = "height_cm" not in hidden
         if gender == "男" and sexual_orientation == "异性恋":
             p_age_lo = max(18, age - self.rng.randint(4, 7))
             p_age_hi = min(100, age + self.rng.randint(1, 4))
-            p_height_range = [self.rng.choice([155, 158, 160]), self.rng.choice([172, 175, 178])]
+            hi_h = self.rng.choice([172, 175, 178])
+            if height_known:
+                hi_h = min(hi_h, height_cm + 3)
+            lo_h = min(self.rng.choice([155, 158, 160]), hi_h - 8)
+            p_height_range = [max(140, lo_h), hi_h]
         elif gender == "女" and sexual_orientation == "异性恋":
             p_age_lo = max(18, age - self.rng.randint(1, 3))
             p_age_hi = min(100, age + self.rng.randint(4, 8))
-            min_h = max(170, min(182, height_cm + self.rng.randint(8, 14)))
+            ref_h = height_cm if height_known else self.rng.choice([155, 158, 161, 164])
+            min_h = max(170, min(182, ref_h + self.rng.randint(8, 14)))
             p_height_range = [min_h, max(min_h + 10, 190)]
         else:
             p_age_lo = max(18, age - 5)
@@ -1182,80 +1330,91 @@ class DatingProfileGenerator:
         min_edu_idx = max(0, edu_idx - (0 if self.rng.random() < 0.65 else 1))
         min_edu = EDUCATION_ORDER[min_edu_idx]
 
-        loc_scope_map = {
-            "仅同城同区": "同城同区",
-            "接受同城跨区": "同城",
-            "接受周边城市/同省": "同省或周边城市",
-            "接受全国异地": "不限城市（全国）",
-            "接受全球异国": "不限地域",
-        }
-        loc_scope = loc_scope_map[distance_tolerance]
+        loc_scope = (
+            R.LOCATION_SCOPE_UNSPECIFIED if "distance_tolerance" in hidden
+            else R.LOCATION_SCOPE_MAP[distance_tolerance]
+        )
         traits = self.rng.sample(PARTNER_TRAIT_POOL, k=self.rng.randint(2, 3))
 
         forbidden_smokes = ["经常吸烟"] if (smokes == "从不吸烟" and self.rng.random() < (0.72 if gender == "女" else 0.55)) else []
         forbidden_drinks = ["经常饮酒"] if (drinks == "从不饮酒" and self.rng.random() < 0.45) else []
         forbidden_family: List[str] = []
-        if family_view in ("丁克主义/不要孩子", "希望丁宠(只养宠物)") and self.rng.random() < 0.85:
-            forbidden_family.append("传统顾家/渴望生子")
-        elif family_view == "传统顾家/渴望生子" and self.rng.random() < 0.80:
-            forbidden_family.append("丁克主义/不要孩子")
+        if "family_view" not in hidden:
+            if family_view in ("丁克主义/不要孩子", "希望丁宠(只养宠物)") and self.rng.random() < 0.85:
+                forbidden_family.append("传统顾家/渴望生子")
+            elif family_view == "传统顾家/渴望生子" and self.rng.random() < 0.80:
+                forbidden_family.append("丁克主义/不要孩子")
+        forbidden_db: List[str] = [] if "deal_breakers" in hidden else list(deal_breakers)
 
-        forbidden_notes: List[str] = list(deal_breakers[:3])
+        forbidden_notes: List[str] = list(forbidden_db[:3])
         if forbidden_smokes:
             forbidden_notes.append("经常吸烟")
         if forbidden_drinks:
             forbidden_notes.append("酗酒")
-        if any(p in ("不喜欢宠物", "对宠物过敏") for p in pets) and self.rng.random() < 0.70:
+        if "pets" not in hidden and any(p in R.NEGATIVE_PETS for p in pets) and self.rng.random() < 0.70:
             forbidden_notes.append("养大型或过多宠物")
         if forbidden_family:
             forbidden_notes.append(f"生育观冲突({forbidden_family[0]})")
 
         traits_str = "、".join(traits)
+        loc_bit = "" if loc_scope == R.LOCATION_SCOPE_UNSPECIFIED else f"{loc_scope}，"
         preferred_templates = [
-            f"期望对方{p_age_lo}-{p_age_hi}岁、身高{p_height_range[0]}cm以上、{min_edu}及以上、{loc_scope}，希望{traits_str}。",
-            f"偏好{p_age_lo}到{p_age_hi}岁、{min_edu}及以上学历，身高{p_height_range[0]}-{p_height_range[1]}cm，{loc_scope}优先，看重{traits_str}。",
-            f"希望另一半在{p_age_lo}-{p_age_hi}岁之间，{loc_scope}发展，学历{min_edu}及以上、身高{p_height_range[0]}cm+，最重要的是{traits_str}。",
-            f"寻找{loc_scope}的合适伴侣：年龄{p_age_lo}-{p_age_hi}岁，身高{p_height_range[0]}cm以上，{min_edu}起步，期待彼此{traits_str}。",
+            f"期望对方{p_age_lo}-{p_age_hi}岁、身高{p_height_range[0]}cm以上、{min_edu}及以上，{loc_bit}希望{traits_str}。",
+            f"偏好{p_age_lo}到{p_age_hi}岁、{min_edu}及以上学历，身高{p_height_range[0]}-{p_height_range[1]}cm，{loc_bit}看重{traits_str}。",
+            f"希望另一半在{p_age_lo}-{p_age_hi}岁之间，学历{min_edu}及以上、身高{p_height_range[0]}cm+，{loc_bit}最重要的是{traits_str}。",
         ]
-        forbidden_templates = [
-            f"不接受{'、'.join(forbidden_notes)}。",
-            f"原则底线：拒绝{'、'.join(forbidden_notes)}。",
-            f"以下情况直接劝退：{'、'.join(forbidden_notes)}。",
-        ]
-        preferred_summary = self.rng.choice(preferred_templates)
-        forbidden_summary = self.rng.choice(forbidden_templates)
+        if forbidden_notes:
+            forbidden_templates = [
+                f"不接受{'、'.join(forbidden_notes)}。",
+                f"原则底线：拒绝{'、'.join(forbidden_notes)}。",
+                f"以下情况直接劝退：{'、'.join(forbidden_notes)}。",
+            ]
+        else:
+            forbidden_templates = ["暂无特别的硬性禁区，人品端正就好。"]
 
-        partner_preference = {
+        base["partner_preference"] = {
             "preferred": {
                 "age_range": [p_age_lo, p_age_hi],
                 "height_range_cm": p_height_range,
                 "min_education": min_edu,
                 "location_scope": loc_scope,
                 "traits": traits,
-                "summary_text": preferred_summary,
+                "summary_text": self.rng.choice(preferred_templates),
             },
             "forbidden": {
-                "deal_breakers": deal_breakers,
+                "deal_breakers": forbidden_db,
                 "smokes": forbidden_smokes,
                 "drinks": forbidden_drinks,
                 "family_view_conflict": forbidden_family,
-                "summary_text": forbidden_summary,
+                "summary_text": self.rng.choice(forbidden_templates),
             },
         }
+        return base
 
-        return {
-            "emotional_needs": emotional_needs,
-            "relationship_history": relationship_history,
-            "deal_breakers": deal_breakers,
-            "distance_tolerance": distance_tolerance,
-            "willing_to_move": willing_to_move,
-            "partner_preference": partner_preference,
-        }
+    # ------------------------------------------------------------------
+    # Missingness (MCAR mask drawn BEFORE derivation to avoid leakage)
+    # ------------------------------------------------------------------
+    def _draw_missing_mask(self) -> Set[str]:
+        hidden: Set[str] = set()
+        if self.missing_rate <= 0.0:
+            return hidden
+        for grp in OPTIONAL_COUPLED_GROUPS:
+            if self.rng.random() < self.missing_rate:
+                hidden.update(grp)
+        # Independent privacy omission of measurements even when height/weight are present
+        if "measurements_cm" not in hidden and self.rng.random() < self.missing_rate * 0.4:
+            hidden.add("measurements_cm")
+        for field in OPTIONAL_SINGLE_FIELDS:
+            if self.rng.random() < self.missing_rate:
+                hidden.add(field)
+        return hidden
 
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
     def generate_one(self, idx: int) -> Dict[str, Any]:
+        hidden = self._draw_missing_mask()
+
         gender = self._gen_gender()
         age, birthday = self._gen_age_and_birthday()
         birth_year = int(birthday[:4])
@@ -1271,19 +1430,27 @@ class DatingProfileGenerator:
         ethnicity = self._gen_ethnicity(hukou_loc["province"])
         education = self._gen_education(age, current_loc["tier_2020"])
         languages = self._gen_languages(education, age, hukou_loc["province"], current_loc["province"], country)
-        industry, annual_income, income_bracket = self._gen_industry_and_income(
+        industry, annual_income, income_bracket, is_retired = self._gen_industry_and_income(
             age, gender, education, current_loc["tier_2020"]
         )
         marital_status, offspring = self._gen_marital_and_offspring(age, gender)
         credit_score, credit_rating = self._gen_credit(annual_income)
         family_background = self._gen_family_background(birth_year, hukou_loc["tier_2020"])
-        height_cm, weight_kg, measurements_cm, bmi = self._gen_physical(gender)
+        height_cm, weight_kg, measurements_cm, bmi = self._gen_physical(gender, age)
         religion, diet = self._gen_religion_and_diet(ethnicity)
         psych = self._gen_psychology_and_values(annual_income, offspring, age)
-        habits = self._gen_habits(gender, annual_income, psych["mbti"])
+        habits = self._gen_habits(gender, annual_income, psych["mbti"], education, religion, diet)
         health_status = self._gen_health_status(age, bmi, habits["exercise"], habits["smokes"], habits["drinks"])
         interests = self._gen_interests(
-            gender, age, industry, habits["exercise"], psych["family_view"], habits["social_frequency"]
+            gender=gender,
+            age=age,
+            industry=industry,
+            is_retired=is_retired,
+            exercise=habits["exercise"],
+            drinks=habits["drinks"],
+            diet=diet,
+            family_view=psych["family_view"],
+            social_freq=habits["social_frequency"],
         )
         rel = self._gen_relationship_orientation(
             age=age,
@@ -1292,10 +1459,12 @@ class DatingProfileGenerator:
             height_cm=height_cm,
             education=education,
             marital_status=marital_status,
+            country=country,
             smokes=habits["smokes"],
             drinks=habits["drinks"],
             pets=interests["pets"],
             family_view=psych["family_view"],
+            hidden=hidden,
         )
 
         profile: Dict[str, Any] = {
@@ -1359,19 +1528,8 @@ class DatingProfileGenerator:
             "partner_preference": rel["partner_preference"],
         }
 
-        # Apply grouped optional missingness only to non-required fields
-        if self.missing_rate > 0.0:
-            for grp in OPTIONAL_COUPLED_GROUPS:
-                if self.rng.random() < self.missing_rate:
-                    for field in grp:
-                        profile[field] = None
-            # Realistic independent privacy omission of measurements_cm even when height/weight present
-            if profile["measurements_cm"] is not None and self.rng.random() < self.missing_rate * 0.4:
-                profile["measurements_cm"] = None
-            for field in OPTIONAL_SINGLE_FIELDS:
-                if self.rng.random() < self.missing_rate:
-                    profile[field] = None
-
+        for field in hidden:
+            profile[field] = None
         return profile
 
     def iter_profiles(self, count: int, start_idx: int = 1) -> Iterator[Dict[str, Any]]:
@@ -1474,21 +1632,21 @@ def _write_stream_for_formats(
     stem: str,
     fmt: str,
     explicit_file: Optional[Path] = None,
-) -> List[Path]:
-    """Write a stream to one format (O(1) memory) or all three formats in a single pass."""
-    written: List[Path] = []
+) -> List[Tuple[Path, int]]:
+    """Write a stream to one format (O(1) memory) or all three formats in a single pass.
+
+    Returns a list of (path, record_count).
+    """
+    written: List[Tuple[Path, int]] = []
     if fmt == "json":
         target = explicit_file or (out_dir / f"{stem}.json")
-        save_json(profile_iter, target)
-        return [target]
+        return [(target, save_json(profile_iter, target))]
     if fmt == "jsonl":
         target = explicit_file or (out_dir / f"{stem}.jsonl")
-        save_jsonl(profile_iter, target)
-        return [target]
+        return [(target, save_jsonl(profile_iter, target))]
     if fmt == "csv":
         target = explicit_file or (out_dir / f"{stem}.csv")
-        save_csv(profile_iter, target)
-        return [target]
+        return [(target, save_csv(profile_iter, target))]
 
     # fmt == "all": stream-write json, jsonl, csv simultaneously in a single O(1)-memory pass
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1520,8 +1678,69 @@ def _write_stream_for_formats(
             count += 1
         fj.write("\n]\n" if count > 0 else "]\n")
 
-    written.extend([json_path, jsonl_path, csv_path])
+    written.extend([(json_path, count), (jsonl_path, count), (csv_path, count)])
     return written
+
+
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _git_commit(base_dir: Path) -> Optional[str]:
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(base_dir), "rev-parse", "HEAD"],
+            capture_output=True, text=True, timeout=10, check=True,
+        )
+        dirty = subprocess.run(
+            ["git", "-C", str(base_dir), "status", "--porcelain"],
+            capture_output=True, text=True, timeout=10, check=True,
+        ).stdout.strip()
+        return out.stdout.strip() + ("-dirty" if dirty else "")
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def write_manifest(
+    manifest_path: Path,
+    args: argparse.Namespace,
+    base_dir: Path,
+    files: List[Tuple[Path, int]],
+    split_counts: List[Tuple[str, int]],
+) -> Path:
+    """Write a reproducibility manifest (config, environment, per-file SHA-256 & row counts)."""
+    manifest = {
+        "dataset": "DateGen_For_Dating_Profile",
+        "generator_version": GENERATOR_VERSION,
+        "baseline_year": BASELINE_YEAR,
+        "generated_at_utc": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat(),
+        "git_commit": _git_commit(base_dir),
+        "python_version": platform.python_version(),
+        "config": {
+            "count": args.count,
+            "preset": args.preset,
+            "seed": args.seed,
+            "format": args.format,
+            "missing_rate": args.missing_rate,
+            "cn_only": args.cn_only,
+            "avatar_mode": args.avatar_mode,
+            "shard_size": args.shard_size,
+            "split": args.split,
+        },
+        "split_counts": {name or "all": n for name, n in split_counts},
+        "reproducible": args.seed is not None,
+        "files": [
+            {"path": p.name, "records": n, "bytes": p.stat().st_size, "sha256": _sha256(p)}
+            for p, n in files
+        ],
+    }
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return manifest_path
 
 
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
@@ -1611,7 +1830,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     else:
         splits = [("", args.count)]
 
-    total_written_files: List[Path] = []
+    total_written_files: List[Tuple[Path, int]] = []
     next_idx = 1
 
     for split_name, split_count in splits:
@@ -1642,10 +1861,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             total_written_files.extend(files)
             next_idx += split_count
 
-    summary_target = str(out_dir) if multi_file_mode else str(total_written_files[0])
+    manifest_dir = out_dir if multi_file_mode else total_written_files[0][0].parent
+    manifest_path = write_manifest(
+        manifest_dir / f"{base_stem}_manifest.json", args, gen.base_dir, total_written_files, splits
+    )
+    summary_target = str(out_dir) if multi_file_mode else str(total_written_files[0][0])
     print(
         f"Generated {args.count} profiles ({args.preset}, cn_only={args.cn_only}) "
-        f"-> {len(total_written_files)} file(s) at {summary_target}"
+        f"-> {len(total_written_files)} file(s) at {summary_target}; manifest: {manifest_path.name}"
     )
     return 0
 

@@ -20,6 +20,7 @@
     "annual_income",
     "income_bracket",
     "marital_status",
+    "offspring",
     "smokes",
     "drinks",
     "alcohol_frequency",
@@ -60,7 +61,8 @@
     "birthday": {
       "type": "string",
       "format": "date",
-      "pattern": "^(19[2-9][0-9]|200[0-2])-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+      "pattern": "^(19[2-9][0-9]|200[0-2])-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+      "description": "ISO date; validators must also reject impossible calendar dates (e.g. 1999-02-31), which the pattern alone allows."
     },
     "country": {
       "type": "string",
@@ -366,15 +368,12 @@
       ]
     },
     "offspring": {
-      "type": [
-        "string",
-        "null"
-      ],
+      "type": "string",
+      "description": "Required: data format specification.org lists no empty option for offspring.",
       "enum": [
         "无子女",
         "有子女且由我抚养",
-        "有子女且对方抚养",
-        null
+        "有子女且对方抚养"
       ]
     },
     "credit_score": {
@@ -900,18 +899,30 @@
               ]
             },
             "location_scope": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "同城同区",
+                "同城",
+                "同省或周边城市",
+                "不限城市（全国）",
+                "不限地域",
+                "未说明"
+              ]
             },
             "traits": {
               "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
               "items": {
                 "type": "string"
               }
             },
             "summary_text": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             }
-          }
+          },
+          "additionalProperties": false
         },
         "forbidden": {
           "type": "object",
@@ -934,7 +945,8 @@
                   "妈宝/巨婴",
                   "负债严重"
                 ]
-              }
+              },
+              "uniqueItems": true
             },
             "smokes": {
               "type": "array",
@@ -945,7 +957,8 @@
                   "偶尔吸/社交吸",
                   "经常吸烟"
                 ]
-              }
+              },
+              "uniqueItems": true
             },
             "drinks": {
               "type": "array",
@@ -956,7 +969,8 @@
                   "偶尔饮/社交饮",
                   "经常饮酒"
                 ]
-              }
+              },
+              "uniqueItems": true
             },
             "family_view_conflict": {
               "type": "array",
@@ -968,14 +982,18 @@
                   "希望丁宠(只养宠物)",
                   "追求绝对平等与个人空间"
                 ]
-              }
+              },
+              "uniqueItems": true
             },
             "summary_text": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             }
-          }
+          },
+          "additionalProperties": false
         }
-      }
+      },
+      "description": "Null when missing OR structurally not applicable (marital_status == '已婚'). Derived only from visible (non-missing) fields, so it never leaks masked values."
     }
   }
 }

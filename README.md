@@ -7,6 +7,7 @@ This repository provides structured dictionaries, configuration files, and tools
 > [!IMPORTANT]
 > - 本项目的字典数据（如行政区划、民族、宗教、消费观念、信用评级等）和数值范围设计，主要是基于**中国大陆地区**的社会背景、统计数据及文化习惯进行制定的。如果您的应用面向其他国家或地域，请务必根据当地实际情况、法律法规和文化差异对相应字典和数据范围进行调整。
 > - 本项目及字典中的所有数据定义与统计范围**以 2020 年为基准**。如在其他年份（历史年份或未来年份）使用，请根据当时的实际社会和经济状况调整数据范围。
+> - 并非所有字段的统计依据都来自 2020 年：吸烟（2018）、宗教（2018）、身高体重（2015–2019 监测）、三围（GB/T 10000）等存在年份偏移，MBTI/性取向/依恋类型等为建模先验。逐字段年份见 [SOURCES.md §五](range_references/SOURCES.md)。
 
 ---
 
@@ -64,6 +65,7 @@ DateGen_For_Dating_Profile/
 ├── schema/                          # Machine-readable JSON Schema (Draft 2020-12)
 │   └── profile.schema.json
 ├── scripts/                         # Script directory
+│   ├── dategen_rules.py             # Shared constants & cross-field rules (generator + validator)
 │   ├── generate_dicts.py            # Script to generate categorical dictionary JSON files
 │   ├── generate_profiles.py         # Core 2020-baseline streaming dataset generator
 │   └── validate_dataset.py          # Automated dataset quality validator & 2020 Data Card auditor
@@ -91,9 +93,10 @@ Contains the machine-readable JSON Schema (Draft 2020-12) in [profile.schema.jso
 
 ### 5. `scripts/`
 Contains utility scripts:
+- `dategen_rules.py`: Single source of truth for constants and cross-field constraints (education minimum ages, credit score/rating mapping, semantic keyword sets) shared by the generator and the validator.
 - `generate_dicts.py`: Extracts and writes the 35 categorical dictionary JSON files.
-- `generate_profiles.py`: Programmatically generates 2020-baseline simulated dating profile datasets (JSON, JSONL, CSV) with O(1)-memory streaming, sharding, train/val/test splitting, and strict cross-field statistical coherence.
-- `validate_dataset.py`: Audits any generated dataset (`.json`, `.jsonl`, `.csv`, or sharded directory) against schema & logical redlines and outputs a 2020 baseline Data Card report.
+- `generate_profiles.py`: Programmatically generates 2020-baseline simulated dating profile datasets (JSON, JSONL, CSV) with O(1)-memory streaming, sharding, train/val/test splitting, strict cross-field coherence, leakage-free missingness, and a reproducibility manifest (`*_manifest.json`: config, git commit, Python version, per-file SHA-256 and row counts).
+- `validate_dataset.py`: Audits any generated dataset (`.json`, `.jsonl`, `.csv`, or sharded directory) against the **full JSON Schema** (all 51 fields), `user_id` uniqueness, hard cross-field rules (audit fails on any violation), and soft semantic plausibility warnings, then outputs a 2020 baseline Data Card report. In a directory, manifests are ignored and duplicate formats of the same stem (e.g. after `--format all`) are read only once.
 
 ### 6. `tests/`
 Contains automated tests verifying schema ranges, dictionary conformance, logical redlines, streaming/sharded/split exports, and 2020 statistical distributions.
@@ -125,7 +128,7 @@ Below is a summary of the profile attributes defined in the schema:
 | **学历** (Education) | Yes | `["高中及以下", "大专", "本科", "硕士", "博士"]` | [education.json](dicts/education.json) |
 | **工作/行业/收入** (Job/Income) | Yes | Industry list & income range `[0, 10,000,000+]` or brackets | [industries.json](dicts/industries.json)<br>[income_brackets.json](dicts/income_brackets.json) |
 | **婚姻状况** (Marital Status) | Yes | `["未婚单身", "离异单身", "丧偶单身", "恋爱中/有伴侣", "已婚"]` | [marital_status.json](dicts/marital_status.json) |
-| **offspring** (Children) | No | Children custody/presence options | [offspring.json](dicts/offspring.json) |
+| **offspring** (Children) | Yes | Children custody/presence options (no empty value, per specification) | [offspring.json](dicts/offspring.json) |
 | **信用分/征信** (Credit Score) | No | Sesame Credit `[350, 950]` or rating list | [credit_rating.json](dicts/credit_rating.json) |
 | **family_background** (Family) | No | Structured siblings, parents social security & status | [family_background.json](dicts/family_background.json) |
 
@@ -174,7 +177,7 @@ Below is a summary of the profile attributes defined in the schema:
 - **deal_breakers** (Dealbreakers/Redflags): [deal_breakers.json](dicts/deal_breakers.json)
 - **distance_tolerance** (Distance Tolerance): [distance_tolerance.json](dicts/distance_tolerance.json)
 - **willing_to_move** (Willingness to Relocate): [willing_to_move.json](dicts/willing_to_move.json)
-- **择偶要求** (Partner Requirement): Free text or filter criteria map.
+- **择偶要求** (Partner Requirement): Structured `preferred` / `forbidden` filters plus summary text. `null` when missing **or** when `marital_status == "已婚"` (structurally not applicable).
 
 ---
 
@@ -205,7 +208,7 @@ Available presets:
 
 Key CLI options:
 - `--cn-only`: Lock `country` to `"CN"` (otherwise ~4% overseas Chinese/student profiles with matching overseas cities).
-- `--missing-rate R`: Simulate realistic grouped optional field missingness (`0.0` to `0.8`), keeping coupled pairs (`credit_score`/`credit_rating`, `height_cm`/`weight_kg`) coherent.
+- `--missing-rate R`: Simulate realistic grouped optional field missingness (`0.0` to `0.8`), keeping coupled pairs (`credit_score`/`credit_rating`, `height_cm`/`weight_kg`) coherent. The MCAR mask is drawn **before** derivation, so derived fields (e.g. `partner_preference`) never leak a masked value.
 - `--shard-size N`: Split output into numbered shard files of at most `N` records each.
 - `--split 0.8,0.1,0.1`: Deterministically partition output into `train`/`val`/`test` (or 2-way `train`/`test`).
 
