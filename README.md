@@ -61,9 +61,12 @@ DateGen_For_Dating_Profile/
 ├── range_references/                # Reference documents explaining data ranges and intervals
 │   ├── SOURCES.md                   # Master data source & authority registry for all 38 dicts
 │   └── Archive/                     # 2020-baseline statistical digests, PDFs & snapshots
+├── schema/                          # Machine-readable JSON Schema (Draft 2020-12)
+│   └── profile.schema.json
 ├── scripts/                         # Script directory
 │   ├── generate_dicts.py            # Script to generate categorical dictionary JSON files
-│   └── generate_profiles.py         # Core 2020-baseline dating profile dataset generator
+│   ├── generate_profiles.py         # Core 2020-baseline streaming dataset generator
+│   └── validate_dataset.py          # Automated dataset quality validator & 2020 Data Card auditor
 └── tests/                           # Automated schema & statistical consistency tests
     └── test_generate_profiles.py
 ```
@@ -83,13 +86,17 @@ Contains reference documents, explanations, standards, or criteria explaining va
 - [SOURCES.md](range_references/SOURCES.md): Master traceability table mapping all 38 dictionaries and non-dictionary fields to their 2020-baseline statistical sources, authority tiers, standards, and scope/methodology notes.
 - `Archive/`: Structured statistical digests (`.md`) and archived first-hand reports (`.pdf`, `.mhtml`).
 
-### 4. `scripts/`
+### 4. `schema/`
+Contains the machine-readable JSON Schema (Draft 2020-12) in [profile.schema.json](schema/profile.schema.json) defining all 51 profile properties, required/nullable types, value bounds, and enum vocabularies.
+
+### 5. `scripts/`
 Contains utility scripts:
 - `generate_dicts.py`: Extracts and writes the 35 categorical dictionary JSON files.
-- `generate_profiles.py`: Programmatically generates 2020-baseline simulated dating profile datasets (JSON, JSONL, CSV) with cross-field statistical coherence.
+- `generate_profiles.py`: Programmatically generates 2020-baseline simulated dating profile datasets (JSON, JSONL, CSV) with O(1)-memory streaming, sharding, train/val/test splitting, and strict cross-field statistical coherence.
+- `validate_dataset.py`: Audits any generated dataset (`.json`, `.jsonl`, `.csv`, or sharded directory) against schema & logical redlines and outputs a 2020 baseline Data Card report.
 
-### 5. `tests/`
-Contains automated tests verifying schema ranges, dictionary conformance, cross-field consistency, and 2020 statistical distributions.
+### 6. `tests/`
+Contains automated tests verifying schema ranges, dictionary conformance, logical redlines, streaming/sharded/split exports, and 2020 statistical distributions.
 
 ---
 
@@ -173,23 +180,34 @@ Below is a summary of the profile attributes defined in the schema:
 
 ## Generating Simulated Dating Profile Datasets
 
-Run `scripts/generate_profiles.py` from the project root (pure Python 3 standard library, no third-party dependencies):
+Run `scripts/generate_profiles.py` from the project root (pure Python 3 standard library, no third-party dependencies, O(1)-memory streaming export):
 
 ```bash
 # Generate 1,000 urban dating profiles (JSON, reproducible seed)
 python3 scripts/generate_profiles.py -n 1000 --preset urban_dating --format json --seed 2020
 
-# Generate Tier-1 elite dating profiles in all formats (JSON + JSONL + CSV)
+# Generate 500 Tier-1 elite dating profiles in all formats (JSON + JSONL + CSV)
 python3 scripts/generate_profiles.py -n 500 --preset tier1_elite --format all --seed 42
 
-# Generate general population 2020 baseline with 10% optional field missingness
-python3 scripts/generate_profiles.py -n 1000 --preset general_population --missing-rate 0.10 --format csv
+# Generate 10,000 Mainland-China-only profiles split into train/val/test & 2,000-row shards
+python3 scripts/generate_profiles.py -n 10000 --preset general_population --cn-only \
+  --split 0.8,0.1,0.1 --shard-size 2000 --format jsonl --missing-rate 0.10 --seed 2020
+
+# Validate any generated dataset and emit a 2020 baseline Data Card report
+python3 scripts/validate_dataset.py datasets/profiles_2020_urban_dating.json \
+  --report-md datasets/audit_report.md
 ```
 
 Available presets:
 - `urban_dating` (default): 通用城市相亲/交友用户分布（2020 基准，主体 18–45 岁）
 - `tier1_elite`: 一线/新一线高学历相亲用户分布
-- `general_population`: 2020 年全国成年人口通用基准抽样（18–100 岁）
+- `general_population`: 2020 年全国成年人口通用基准抽样（18–100 岁，对齐七普行业与民族分布）
+
+Key CLI options:
+- `--cn-only`: Lock `country` to `"CN"` (otherwise ~4% overseas Chinese/student profiles with matching overseas cities).
+- `--missing-rate R`: Simulate realistic grouped optional field missingness (`0.0` to `0.8`), keeping coupled pairs (`credit_score`/`credit_rating`, `height_cm`/`weight_kg`) coherent.
+- `--shard-size N`: Split output into numbered shard files of at most `N` records each.
+- `--split 0.8,0.1,0.1`: Deterministically partition output into `train`/`val`/`test` (or 2-way `train`/`test`).
 
 ### Running Tests
 

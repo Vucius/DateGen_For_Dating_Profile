@@ -11,6 +11,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR / "scripts"))
 
 import generate_profiles as gp  # noqa: E402
+import validate_dataset as vd  # noqa: E402
 
 
 class TestDatingProfileGenerator(unittest.TestCase):
@@ -22,107 +23,45 @@ class TestDatingProfileGenerator(unittest.TestCase):
     def test_reproducibility_with_seed(self) -> None:
         g1 = gp.DatingProfileGenerator(preset="urban_dating", seed=12345)
         g2 = gp.DatingProfileGenerator(preset="urban_dating", seed=12345)
-        self.assertEqual(g1.generate_many(20), g2.generate_many(20))
+        self.assertEqual(g1.generate_many(30), g2.generate_many(30))
 
-    def test_schema_ranges_and_cross_field_consistency(self) -> None:
+    def test_schema_ranges_and_all_logical_redlines(self) -> None:
         for preset in gp.VALID_PRESETS:
             gen = gp.DatingProfileGenerator(preset=preset, seed=42)
-            profiles = gen.generate_many(200)
-            self.assertEqual(len(profiles), 200)
+            profiles = gen.generate_many(600)
+            self.assertEqual(len(profiles), 600)
 
+            report = vd.audit_records(profiles, self.dicts)
+            self.assertTrue(
+                report["passed"],
+                f"Preset {preset} failed audit with violations: {report['violations']}",
+            )
+            self.assertEqual(report["total_violations"], 0)
+
+            # Spot-check pets list contract and country-location consistency directly
             for p in profiles:
-                # Name & basic required fields
-                self.assertGreaterEqual(len(p["name"]), 2)
-                self.assertLessEqual(len(p["name"]), 50)
-                self.assertIn(p["gender"], self.dicts["gender"])
-                self.assertIn(p["sexual_orientation"], self.dicts["sexual_orientation"])
-                self.assertGreaterEqual(p["age"], 18)
-                self.assertLessEqual(p["age"], 100)
-
+                self.assertIsInstance(p["pets"], list)
+                self.assertGreaterEqual(len(p["pets"]), 1)
+                self.assertTrue(set(p["pets"]).issubset(set(self.dicts["pets"])))
+                self.assertEqual(p["current_location"]["country_code"], p["country"])
+                if p["country"] != "CN":
+                    self.assertEqual(p["current_location"]["tier_2020"], "海外")
+                # Exact birthday-age match
                 bday = dt.date.fromisoformat(p["birthday"])
-                self.assertGreaterEqual(bday, dt.date(1920, 1, 1))
-                self.assertLessEqual(bday, dt.date(2002, 12, 31))
                 self.assertEqual(2020 - bday.year, p["age"])
 
-                valid_countries = {x["code"] for x in self.dicts["countries"]["countries"]}
-                self.assertIn(p["country"], valid_countries)
-                self.assertIn(p["race_ethnicity"], self.dicts["race_ethnicity"]["chinese_ethnic_groups"])
-                self.assertTrue(set(p["languages"]).issubset(set(self.dicts["languages"])))
+    def test_2020_statistical_distributions_and_calibration(self) -> None:
+        urban = gp.DatingProfileGenerator(preset="urban_dating", seed=2020).generate_many(2000)
+        elite = gp.DatingProfileGenerator(preset="tier1_elite", seed=2020).generate_many(1000)
+        general = gp.DatingProfileGenerator(preset="general_population", seed=2020).generate_many(2000)
 
-                # Socioeconomic
-                self.assertIn(p["education"], self.dicts["education"])
-                self.assertIn(p["industry"], self.dicts["industries"])
-                self.assertGreaterEqual(p["annual_income"], 0)
-                self.assertIn(p["income_bracket"], self.dicts["income_brackets"])
-                self.assertEqual(gp._income_to_bracket(p["annual_income"]), p["income_bracket"])
-                self.assertIn(p["marital_status"], self.dicts["marital_status"])
-                self.assertIn(p["offspring"], self.dicts["offspring"])
-                self.assertGreaterEqual(p["credit_score"], 350)
-                self.assertLessEqual(p["credit_score"], 950)
-                self.assertIn(p["credit_rating"], self.dicts["credit_rating"])
-
-                fb = p["family_background"]
-                self.assertIn(fb["sibling_status"], self.dicts["family_background"]["sibling_status"])
-                self.assertIn(fb["parents_social_security"], self.dicts["family_background"]["parents_social_security"])
-                self.assertIn(fb["parents_relationship"], self.dicts["family_background"]["parents_relationship"])
-
-                # Physical & health
-                self.assertTrue(100 <= p["height_cm"] <= 250)
-                self.assertTrue(30 <= p["weight_kg"] <= 200)
-                b, w, h = p["measurements_cm"]
-                self.assertTrue(60 <= b <= 130 and 45 <= w <= 120 and 70 <= h <= 130)
-                self.assertIn(p["health_status"], self.dicts["health_status"])
-
-                # Habits & strict drinking consistency
-                self.assertIn(p["smokes"], self.dicts["smokes"])
-                self.assertIn(p["drinks"], self.dicts["drinks"])
-                self.assertIn(p["alcohol_frequency"], self.dicts["alcohol_frequency"])
-                if p["drinks"] == "从不饮酒":
-                    self.assertEqual(p["alcohol_frequency"], "从不")
-                self.assertIn(p["drugs"], self.dicts["drugs"])
-                self.assertTrue(set(p["diet"]).issubset(set(self.dicts["diet"])))
-                self.assertIn(p["exercise"], self.dicts["exercise"])
-                self.assertIn(p["travel_frequency"], self.dicts["travel_frequency"])
-                self.assertIn(p["social_frequency"], self.dicts["social_frequency"])
-
-                # Interests & psychology
-                self.assertTrue(set(p["interest_tags"]).issubset(set(self.dicts["interest_tags"])))
-                self.assertLessEqual(len(p["hobbies"]), 200)
-                self.assertTrue(set(p["music_pref"]).issubset(set(self.dicts["music_pref"])))
-                self.assertTrue(set(p["movie_pref"]).issubset(set(self.dicts["movie_pref"])))
-                self.assertIn(p["pets"], self.dicts["pets"])
-                self.assertIn(p["mbti"], self.dicts["mbti"])
-                self.assertIn(p["attachment_style"], self.dicts["attachment_style"])
-                self.assertEqual(set(p["values_priority"]), set(self.dicts["values_priority"]))
-                self.assertEqual(len(p["values_priority"]), len(self.dicts["values_priority"]))
-                self.assertIn(p["consumption_view"], self.dicts["consumption_view"])
-                self.assertIn(p["family_view"], self.dicts["family_view"])
-                self.assertIn(p["religion"], self.dicts["religion"])
-                self.assertIn(p["political_views"], self.dicts["political_views"])
-
-                # Relationship orientation
-                self.assertTrue(set(p["emotional_needs"]).issubset(set(self.dicts["emotional_needs"])))
-                rh = p["relationship_history"]
-                self.assertTrue(0 <= rh["relationship_count"] <= 20)
-                self.assertTrue(0 <= rh["longest_single_months"] <= 120)
-                if p["marital_status"] != "未婚单身":
-                    self.assertGreaterEqual(rh["relationship_count"], 1)
-                self.assertTrue(set(p["deal_breakers"]).issubset(set(self.dicts["deal_breakers"])))
-                self.assertIn(p["distance_tolerance"], self.dicts["distance_tolerance"])
-                self.assertIn(p["willing_to_move"], self.dicts["willing_to_move"])
-                self.assertIn("preferred", p["partner_preference"])
-                self.assertIn("forbidden", p["partner_preference"])
-
-    def test_2020_statistical_distributions(self) -> None:
-        urban = gp.DatingProfileGenerator(preset="urban_dating", seed=2020).generate_many(1500)
-        elite = gp.DatingProfileGenerator(preset="tier1_elite", seed=2020).generate_many(800)
-        general = gp.DatingProfileGenerator(preset="general_population", seed=2020).generate_many(800)
-
+        # Height anchors
         male_h = [p["height_cm"] for p in urban if p["gender"] == "男"]
         female_h = [p["height_cm"] for p in urban if p["gender"] == "女"]
         self.assertTrue(167.5 <= statistics.mean(male_h) <= 172.0)
         self.assertTrue(156.0 <= statistics.mean(female_h) <= 160.0)
 
+        # Smoking gender disparity
         male_smoke = sum(1 for p in general if p["gender"] == "男" and p["smokes"] != "从不吸烟") / sum(
             1 for p in general if p["gender"] == "男"
         )
@@ -132,41 +71,99 @@ class TestDatingProfileGenerator(unittest.TestCase):
         self.assertGreater(male_smoke, 0.35)
         self.assertLess(female_smoke, 0.10)
 
+        # Income tier stratification
         elite_med_inc = statistics.median(p["annual_income"] for p in elite)
         gen_med_inc = statistics.median(p["annual_income"] for p in general)
-        self.assertGreater(elite_med_inc, gen_med_inc * 1.5)
+        self.assertGreater(elite_med_inc, gen_med_inc * 1.8)
 
-    def test_missing_rate_preserves_required_fields(self) -> None:
+        # 2020 Census general_population calibration: Han ~91.1%, IT industry low (~1-4%)
+        gen_report = vd.audit_records(general, self.dicts)
+        self.assertTrue(88.5 <= gen_report["demographics"]["han_pct"] <= 93.5)
+        it_pct = sum(1 for p in general if p["industry"] == "互联网/IT") / len(general)
+        self.assertLess(it_pct, 0.05)
+
+        # Health x Exercise protective effect
+        eh = gen_report["economic_and_health"]
+        self.assertGreater(eh["healthy_pct_regular_exercise"], eh["healthy_pct_no_exercise"] + 10.0)
+
+        # Diversity targets at N=2000
+        urban_report = vd.audit_records(urban, self.dicts)
+        self.assertGreaterEqual(urban_report["diversity"]["unique_name_pct"], 96.5)
+        self.assertGreaterEqual(urban_report["diversity"]["unique_hobbies_pct"], 98.0)
+
+    def test_cn_only_flag(self) -> None:
+        gen = gp.DatingProfileGenerator(preset="urban_dating", seed=77, cn_only=True)
+        profiles = gen.generate_many(300)
+        self.assertTrue(all(p["country"] == "CN" for p in profiles))
+        self.assertTrue(all(p["current_location"]["tier_2020"] != "海外" for p in profiles))
+
+    def test_grouped_missing_rate_preserves_required_and_pairs(self) -> None:
         gen = gp.DatingProfileGenerator(preset="urban_dating", seed=7, missing_rate=0.25)
-        profiles = gen.generate_many(100)
-        required_keys = [
-            "user_id", "name", "gender", "sexual_orientation", "age", "birthday",
-            "country", "hukou_location", "current_location", "education",
-            "industry", "annual_income", "income_bracket", "marital_status",
-        ]
-        for p in profiles:
-            for rk in required_keys:
-                self.assertIsNotNone(p[rk])
-        optional_nulls = sum(1 for p in profiles if p["mbti"] is None)
-        self.assertGreater(optional_nulls, 5)
+        profiles = gen.generate_many(400)
+        report = vd.audit_records(profiles, self.dicts)
+        self.assertTrue(report["passed"], f"Grouped missingness failed audit: {report['violations']}")
+        # Verify some optional nulls actually occurred
+        self.assertGreater(report["missingness_pct"].get("mbti", 0.0), 10.0)
+        self.assertGreater(report["missingness_pct"].get("credit_score", 0.0), 10.0)
+        self.assertEqual(
+            report["missingness_pct"].get("credit_score"),
+            report["missingness_pct"].get("credit_rating"),
+        )
+        self.assertEqual(
+            report["missingness_pct"].get("height_cm"),
+            report["missingness_pct"].get("weight_kg"),
+        )
 
-    def test_cli_export_all_formats_in_temp_dir(self) -> None:
+    def test_streaming_sharding_split_and_validator_cli(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
-            rc = gp.main(["-n", "25", "--preset", "urban_dating", "--format", "all", "--seed", "99", "-o", tmpdir])
-            self.assertEqual(rc, 0)
             tmp = Path(tmpdir)
-            json_path = tmp / "profiles_2020_urban_dating.json"
-            jsonl_path = tmp / "profiles_2020_urban_dating.jsonl"
-            csv_path = tmp / "profiles_2020_urban_dating.csv"
+            # 1. All formats in single streaming pass
+            rc = gp.main(["-n", "30", "--preset", "urban_dating", "--format", "all", "--seed", "99", "-o", str(tmp)])
+            self.assertEqual(rc, 0)
+            for ext in ("json", "jsonl", "csv"):
+                fp = tmp / f"profiles_2020_urban_dating.{ext}"
+                self.assertTrue(fp.exists())
+                # Validate each exported format with validate_dataset.py
+                vrc = vd.main([str(fp)])
+                self.assertEqual(vrc, 0)
 
-            self.assertTrue(json_path.exists() and jsonl_path.exists() and csv_path.exists())
-            data = json.loads(json_path.read_text(encoding="utf-8"))
-            self.assertEqual(len(data), 25)
-            lines = jsonl_path.read_text(encoding="utf-8").strip().splitlines()
-            self.assertEqual(len(lines), 25)
-            with csv_path.open("r", encoding="utf-8-sig", newline="") as f:
-                rows = list(csv.DictReader(f))
-            self.assertEqual(len(rows), 25)
+            # 2. Sharded + train/val/test split export
+            split_dir = tmp / "sharded_split"
+            rc2 = gp.main([
+                "-n", "100",
+                "--preset", "general_population",
+                "--format", "jsonl",
+                "--seed", "2020",
+                "--cn-only",
+                "--split", "0.8,0.1,0.1",
+                "--shard-size", "35",
+                "-o", str(split_dir),
+            ])
+            self.assertEqual(rc2, 0)
+            train_shards = sorted(split_dir.glob("*_train_part*.jsonl"))
+            val_shards = sorted(split_dir.glob("*_val_part*.jsonl"))
+            test_shards = sorted(split_dir.glob("*_test_part*.jsonl"))
+            self.assertEqual(len(train_shards), 3)  # 80 = 35 + 35 + 10
+            self.assertEqual(len(val_shards), 1)    # 10
+            self.assertEqual(len(test_shards), 1)   # 10
+
+            # Validate entire directory of shards and emit Data Card reports
+            md_path = tmp / "audit.md"
+            js_path = tmp / "audit.json"
+            vrc2 = vd.main([str(split_dir), "--report-md", str(md_path), "--report-json", str(js_path)])
+            self.assertEqual(vrc2, 0)
+            self.assertTrue(md_path.exists() and js_path.exists())
+            audit_json = json.loads(js_path.read_text(encoding="utf-8"))
+            self.assertEqual(audit_json["total_records"], 100)
+            self.assertEqual(audit_json["total_violations"], 0)
+
+    def test_json_schema_file_valid(self) -> None:
+        schema_path = ROOT_DIR / "schema" / "profile.schema.json"
+        self.assertTrue(schema_path.exists())
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        self.assertEqual(schema["$schema"], "https://json-schema.org/draft/2020-12/schema")
+        sample = self.gen.generate_one(1)
+        self.assertEqual(set(sample.keys()), set(schema["properties"].keys()))
 
 
 if __name__ == "__main__":
