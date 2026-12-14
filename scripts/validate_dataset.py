@@ -694,7 +694,7 @@ def render_markdown_report(report: Dict[str, Any], source_label: str, notes: Opt
         f"| Mainland China (`CN`) Share | {dm['cn_pct']}% | 96%–100% |",
         f"| Male / Female Mean Height | {eh['male_height_mean_cm']} cm / {eh['female_height_mean_cm']} cm | 2020 营养报告 18–44 岁 169.7 / 158.0 cm |",
         f"| Male / Female Mean Weight | {eh['male_weight_mean_kg']} kg / {eh['female_weight_mean_kg']} kg | 2020 营养报告 成人 69.6 / 59.0 kg |",
-        f"| Male / Female Smoking Rate | {eh['male_smoking_pct']}% / {eh['female_smoking_pct']}% | 2018 中国成人烟草调查 50.5% / 2.1% |",
+        f"| Male / Female Smoking Rate | {eh['male_smoking_pct']}% / {eh['female_smoking_pct']}% | 2020 总率 25.8%；性别按 2018 结构推算 49.0% / 2.0% |",
         f"| Exercise 4+/week Share | {eh['exercise_4plus_pct']}% | 2020 全民健身 经常锻炼(≥3次/周) 成人约 30%（口径不完全对应） |",
         f"| Healthy Rate (Regular vs No Exercise) | {eh['healthy_pct_regular_exercise']}% vs {eh['healthy_pct_no_exercise']}% | 运动显著正向保护 |",
         f"| Annual Income (Median / Mean) | {_fmt_money(eh['annual_income_median_cny'])} / {_fmt_money(eh['annual_income_mean_cny'])} | 城镇私营 ¥57.7k / 非私营 ¥97.4k |",

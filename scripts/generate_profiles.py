@@ -491,6 +491,12 @@ class DatingProfileGenerator:
         return full_name[:50]
 
     def _gen_sexual_orientation(self) -> str:
+        # Anchor: Renmin Univ. "中国人的性" national probability survey (Pan Suiming & Huang
+        # Yingying; ages 18-61; 2015: self-identified homosexual ~4.4%, same-sex desire ~5.1%).
+        # general_population 5% matches; urban/elite presets are higher for younger online
+        # daters but stay well below the self-selected 2019-2020 college survey (~13.5%).
+        # The homosexual/bisexual split is a modeling assumption.
+        # See range_references/Archive/2020年基准替代来源补充核验.md §5.
         if self.preset == "tier1_elite":
             weights = [0.92, 0.045, 0.035]
         elif self.preset == "urban_dating":
@@ -927,7 +933,10 @@ class DatingProfileGenerator:
         elif ethnicity == "藏族":
             rel_weights = [0.18, 0.80, 0.005, 0.005, 0.005, 0.005]
         else:
-            rel_weights = [0.85, 0.09, 0.032, 0.003, 0.015, 0.01]
+            # Calibrated to CGSS 2018 formal affiliation (Pew Research Center 2023, "Measuring
+            # Religion in China"): ~90% unaffiliated, Buddhist ~4%, Christian ~2%. Islam is
+            # carried mainly by the 10 Muslim ethnic groups above (7th Census populations).
+            rel_weights = [0.920, 0.040, 0.021, 0.001, 0.008, 0.010]
         religion = _weighted_choice(self.rng, rel_opts, rel_weights)
 
         diets: List[str] = []
@@ -939,7 +948,9 @@ class DatingProfileGenerator:
             main_diet = _weighted_choice(self.rng, ["荤素均沾", "素食主义"], [0.97, 0.03])
         diets.append(main_diet)
 
-        if self.rng.random() < 0.085:
+        # Self-reported adverse food reactions 5.8% (China CDC Weekly 2022, Jiangxi survey
+        # launched Jan 2020, N=21,273; shrimp the leading trigger) -> "特定过敏/海鲜忌口"
+        if self.rng.random() < 0.058:
             diets.append("特定过敏/海鲜忌口")
         return religion, diets
 
@@ -999,14 +1010,15 @@ class DatingProfileGenerator:
         diet: List[str],
     ) -> Dict[str, str]:
         # Smoking: gender x preset base rate, modulated by the inverse education gradient.
-        # Base smoker rates are set so the preset-level male rate matches the digest anchors
-        # (general ≈ 50% [2018 CATS 50.5%], urban/elite ≈ 32-35%).
+        # General-population anchor: 2020 total 25.8% (健康中国行动 2021 通报); sex split scaled
+        # from the 2018 CATS structure (50.5% / 2.1%) x 25.8/26.6 -> male ~49.0%, female ~2.0%.
+        # Urban/elite male ≈ 32-35% (digest correction for urban educated daters).
         if gender == "男":
-            base_smoker = 0.455 if self.preset == "general_population" else 0.38
+            base_smoker = 0.442 if self.preset == "general_population" else 0.38
             occasional_share = 0.36 if self.preset == "general_population" else 0.57
         else:
-            # 2018 CATS female rate 2.1% (general); slightly higher in urban dating samples
-            base_smoker = 0.019 if self.preset == "general_population" else 0.03
+            # 2020 female ≈ 2.0% (2018 structure scaled to the 2020 total); urban samples slightly higher
+            base_smoker = 0.018 if self.preset == "general_population" else 0.03
             occasional_share = 0.65
         smoker_p = _clamp(base_smoker * SMOKING_EDU_FACTOR[education], 0.0, 0.95)
         s_weights = [1.0 - smoker_p, smoker_p * occasional_share, smoker_p * (1.0 - occasional_share)]
