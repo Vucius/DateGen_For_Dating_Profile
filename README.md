@@ -18,6 +18,7 @@ DateGen_For_Dating_Profile/
 ├── data format specification.org   # Original schema & data range specification
 ├── LICENSE                          # Project License
 ├── README.md                        # Documentation (This file)
+├── docs/                            # FIDELITY.md (evaluation guide), FEDERATED.md (FL partitioning guide)
 ├── datasets/                        # Output folder for generated dating profile datasets
 │   └── .gitkeep
 ├── dicts/                           # Standardized categorical dictionary files (JSON)
@@ -61,12 +62,16 @@ DateGen_For_Dating_Profile/
 │   └── willing_to_move.json
 ├── range_references/                # Reference documents explaining data ranges and intervals
 │   ├── SOURCES.md                   # Master data source & authority registry for all 38 dicts
+│   ├── FIELD_EVIDENCE.md            # Per-field evidence grade (A-E) & what is / is not validated
+│   ├── calibration_targets.json     # Machine-readable 2020 targets, tolerances & tiers
 │   └── Archive/                     # 2020-baseline statistical digests, PDFs & snapshots
 ├── schema/                          # Machine-readable JSON Schema (Draft 2020-12)
 │   └── profile.schema.json
 ├── scripts/                         # Script directory
 │   ├── dategen_rules.py             # Shared constants & cross-field rules (generator + validator)
 │   ├── generate_dicts.py            # Script to generate categorical dictionary JSON files
+│   ├── fidelity_report.py           # Quantitative fidelity report (calibration, JSD, structure, optional real-data comparison)
+│   ├── partition_clients.py         # Federated-learning client partitioner (iid / group / dirichlet) with heterogeneity manifest
 │   ├── generate_profiles.py         # Core 2020-baseline streaming dataset generator
 │   └── validate_dataset.py          # Automated dataset quality validator & 2020 Data Card auditor
 └── tests/                           # Automated schema & statistical consistency tests
@@ -96,6 +101,8 @@ Contains utility scripts:
 - `dategen_rules.py`: Single source of truth for constants and cross-field constraints (education minimum ages, credit score/rating mapping, semantic keyword sets) shared by the generator and the validator.
 - `generate_dicts.py`: Extracts and writes the 35 categorical dictionary JSON files.
 - `generate_profiles.py`: Programmatically generates 2020-baseline simulated dating profile datasets (JSON, JSONL, CSV) with O(1)-memory streaming, sharding, train/val/test splitting, strict cross-field coherence, leakage-free missingness, and a reproducibility manifest (`*_manifest.json`: config, git commit, Python version, per-file SHA-256 and row counts).
+- `fidelity_report.py`: Quantitative statistical-fidelity audit. Checks observed marginals against [`calibration_targets.json`](range_references/calibration_targets.json) (`|obs − target| ≤ tol + 3·SE`), Jensen–Shannon distances to census distributions, known-direction association checks, a 15×15 Cramér's V matrix, and — if you supply recoded real microdata via `--reference` — marginal/association/direction agreement. Exit code is non-zero when a `fail`-severity check fails. See [docs/FIDELITY.md](docs/FIDELITY.md).
+- `partition_clients.py`: Splits a dataset into FL client shards (`iid`, feature-skewed `group`, label-skewed `dirichlet`) with an optional IID global test set and a manifest of per-client label/feature skew (JSD). See [docs/FEDERATED.md](docs/FEDERATED.md).
 - `validate_dataset.py`: Audits any generated dataset (`.json`, `.jsonl`, `.csv`, or sharded directory) against the **full JSON Schema** (all 51 fields), `user_id` uniqueness, hard cross-field rules (audit fails on any violation), and soft semantic plausibility warnings, then outputs a 2020 baseline Data Card report. In a directory, manifests are ignored and duplicate formats of the same stem (e.g. after `--format all`) are read only once.
 
 ### 6. `tests/`
@@ -199,6 +206,14 @@ python3 scripts/generate_profiles.py -n 10000 --preset general_population --cn-o
 # Validate any generated dataset and emit a 2020 baseline Data Card report
 python3 scripts/validate_dataset.py datasets/profiles_2020_urban_dating.json \
   --report-md datasets/audit_report.md
+
+# Quantify fidelity to the 2020 targets (preset auto-detected from the manifest)
+python3 scripts/fidelity_report.py datasets/profiles_2020_general_population.jsonl \
+  --report-md datasets/fidelity.md --report-json datasets/fidelity.json
+
+# Partition into 10 province-based federated clients + 10% IID global test set
+python3 scripts/partition_clients.py datasets/profiles_2020_general_population.jsonl -o datasets/fl \
+  --scheme group --key current_location.province --clients 10 --label education --holdout 0.1 --seed 7
 ```
 
 Available presets:
@@ -211,6 +226,11 @@ Key CLI options:
 - `--missing-rate R`: Simulate realistic grouped optional field missingness (`0.0` to `0.8`), keeping coupled pairs (`credit_score`/`credit_rating`, `height_cm`/`weight_kg`) coherent. The MCAR mask is drawn **before** derivation, so derived fields (e.g. `partner_preference`) never leak a masked value.
 - `--shard-size N`: Split output into numbered shard files of at most `N` records each.
 - `--split 0.8,0.1,0.1`: Deterministically partition output into `train`/`val`/`test` (or 2-way `train`/`test`).
+
+> [!NOTE]
+> Only `general_population` is calibrated against national statistics. `urban_dating` / `tier1_elite` are selected
+> (online-dater) populations: their distributions are design priors. Joint distributions (correlations) have **not**
+> been validated against real microdata — see [FIELD_EVIDENCE.md](range_references/FIELD_EVIDENCE.md).
 
 ### Running Tests
 

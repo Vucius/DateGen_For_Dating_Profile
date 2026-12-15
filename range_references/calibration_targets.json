@@ -1,0 +1,73 @@
+{
+  "_meta": {
+    "version": 1,
+    "baseline_year": 2020,
+    "description": "Machine-readable calibration targets used by scripts/fidelity_report.py. Only the `general_population` preset is anchored to national statistics; the urban presets are deliberately selected populations (online daters) and are therefore only checked for internal structure, never against national marginals.",
+    "tolerance_rule": "A check passes when |observed - target| <= tol + 3 * standard_error(observed). `min`/`max`/`range` checks pass when the observed value lies inside the bound (again widened by 3 standard errors).",
+    "severity": {
+      "fail": "violation makes fidelity_report.py exit non-zero",
+      "warn": "reported but never fails (evidence is weak, conflicting, or the definitions only roughly match)"
+    },
+    "evidence_tier": {
+      "A": "official statistic with the same definition as the generated field",
+      "B": "official statistic, but year offset or definition adapted (derivation documented)",
+      "C": "academic / industry / secondary-source figure",
+      "D": "modelling prior with no quantitative anchor"
+    }
+  },
+  "checks": [
+    {"id": "gender_male_pct", "presets": ["general_population"], "target": 51.24, "tol": 1.0, "severity": "fail", "tier": "A", "source": "七普公报(第四号): 男 51.24%", "note": "全人口口径，成年人口性别比略偏女，容差已覆盖"},
+    {"id": "age_65plus_pct", "presets": ["general_population"], "target": 17.3, "tol": 1.0, "severity": "fail", "tier": "A", "source": "七普年鉴-2020 分年龄人口 (18-100 岁，65+ ≈ 17.3%)", "note": "由生成器内置的 17 个年龄段人口数推算"},
+    {"id": "han_pct", "presets": ["general_population"], "target": 91.11, "tol": 0.8, "severity": "fail", "tier": "A", "source": "七普公报(第二号)"},
+    {"id": "college_plus_pct", "presets": ["general_population"], "target": 19.5, "tol": 2.5, "severity": "fail", "tier": "B", "source": "七普公报(第六号): 全人口 15.47%；成人口径按年龄结构换算 ≈19-20%", "note": "换算值，非直接公布"},
+    {"id": "college_plus_bj_pct", "presets": ["general_population"], "target": 52.9, "tol": 7.0, "severity": "fail", "tier": "B", "source": "七普年鉴: 北京大专及以上 41.98/100 人，约为全国 15.47 的 2.71 倍；× 成人全国 19.5%", "note": "按居住省(current_location)；比例换算，非直接公布的成人口径"},
+    {"id": "college_plus_sh_pct", "presets": ["general_population"], "target": 42.7, "tol": 7.0, "severity": "fail", "tier": "B", "source": "七普年鉴: 上海 33.87/100 人，约为全国 2.19 倍"},
+    {"id": "college_plus_gd_pct", "presets": ["general_population"], "target": 19.8, "tol": 3.0, "severity": "fail", "tier": "B", "source": "七普年鉴: 广东 15.70/100 人，约为全国 1.01 倍"},
+    {"id": "married_pct", "presets": ["general_population"], "target": 71.33, "tol": 3.0, "severity": "fail", "tier": "B", "source": "七普长表 15 岁以上有配偶 71.33%", "note": "15+ 与 18+ 口径差；已婚 = marital_status 已婚"},
+    {"id": "widowed_pct", "presets": ["general_population"], "target": 5.9, "tol": 1.5, "severity": "fail", "tier": "B", "source": "七普长表 丧偶 5.69% (15+)，换算到 18+ ≈5.9%"},
+    {"id": "divorced_pct", "presets": ["general_population"], "range": [1.0, 3.5], "severity": "warn", "tier": "C", "source": "归档要点 1.38% 与二次转载估计 2%-3% 相互冲突，原表未核", "note": "待回查《中国人口普查年鉴-2020》表 5-1"},
+    {"id": "smoke_male_pct", "presets": ["general_population"], "target": 49.0, "tol": 2.0, "severity": "fail", "tier": "B", "source": "2020 总率 25.8% (卫健委) × 2018 性别结构 (疾控中心 50.5%/2.1%)"},
+    {"id": "smoke_female_pct", "presets": ["general_population"], "target": 2.0, "tol": 0.6, "severity": "fail", "tier": "B", "source": "同上"},
+    {"id": "smoke_all_pct", "presets": ["general_population"], "target": 25.8, "tol": 1.5, "severity": "fail", "tier": "A", "source": "国家卫健委 2021 控烟进展通报: 15 岁及以上 25.8%", "note": "15+ vs 18+ 口径差"},
+    {"id": "drink30_male_pct", "presets": ["general_population"], "target": 46.2, "tol": 2.5, "severity": "fail", "tier": "A", "source": "《中国居民营养与慢性病状况报告(2020)》: 18+ 男性 30 天内饮酒率", "note": "以 alcohol_frequency != 从不 作为 30 天饮酒代理；穆斯林强制不饮酒，故略低"},
+    {"id": "drink30_female_pct", "presets": ["general_population"], "target": 10.2, "tol": 1.5, "severity": "fail", "tier": "A", "source": "同上"},
+    {"id": "drink_daily_among_drinkers_pct", "presets": ["general_population"], "target": 19.9, "tol": 3.0, "severity": "fail", "tier": "A", "source": "同上: 饮酒者中几乎每天饮酒 19.9%"},
+    {"id": "height_m_18_44", "presets": ["general_population"], "target": 169.7, "tol": 0.6, "severity": "fail", "tier": "A", "source": "营养报告(2020) 18-44 岁男性 (底层监测 2015-2019)"},
+    {"id": "height_f_18_44", "presets": ["general_population"], "target": 158.0, "tol": 0.6, "severity": "fail", "tier": "A", "source": "营养报告(2020) 18-44 岁女性"},
+    {"id": "height_m_20_24", "presets": ["general_population"], "target": 172.6, "tol": 2.0, "severity": "warn", "tier": "C", "source": "第五次国民体质监测(2020) 20-24 岁；多个转载一致，未见原表", "note": "与 18-44 岁均值锚点来自不同调查，存在约 1.5cm 结构性张力，取折中"},
+    {"id": "height_f_20_24", "presets": ["general_population"], "target": 160.6, "tol": 2.0, "severity": "warn", "tier": "C", "source": "同上"},
+    {"id": "weight_m_adult", "presets": ["general_population"], "target": 69.6, "tol": 1.0, "severity": "fail", "tier": "A", "source": "营养报告(2020) 18+ 男性均重"},
+    {"id": "weight_f_adult", "presets": ["general_population"], "target": 59.0, "tol": 1.0, "severity": "fail", "tier": "A", "source": "营养报告(2020) 18+ 女性均重"},
+    {"id": "overweight_pct", "presets": ["general_population"], "target": 34.3, "tol": 2.0, "severity": "fail", "tier": "A", "source": "营养报告(2020): 18+ 超重率 34.3% (24<=BMI<28)"},
+    {"id": "obese_pct", "presets": ["general_population"], "target": 16.4, "tol": 2.0, "severity": "fail", "tier": "A", "source": "营养报告(2020): 18+ 肥胖率 16.4% (BMI>=28)"},
+    {"id": "overweight_2059_pct", "presets": ["general_population"], "target": 35.0, "tol": 2.5, "severity": "warn", "tier": "A", "source": "第五次国民体质监测(2020) 20-59 岁超重 35.0%"},
+    {"id": "obese_2059_pct", "presets": ["general_population"], "target": 14.6, "tol": 3.0, "severity": "warn", "tier": "A", "source": "第五次国民体质监测(2020) 20-59 岁肥胖 14.6%", "note": "与营养报告 16.4% 并存，二者口径不同，容差取宽"},
+    {"id": "mandarin_pct", "presets": ["general_population"], "target": 80.72, "tol": 2.0, "severity": "fail", "tier": "A", "source": "教育部/国家语委《中国语言文字事业发展报告(2020)》: 普通话普及率 80.72%"},
+    {"id": "religion_none_pct", "presets": ["general_population"], "target": 90.0, "tol": 2.5, "severity": "fail", "tier": "B", "source": "CGSS 2018 (Pew 2023): 无制度性宗教归属约 90%", "note": "年份 2018"},
+    {"id": "nonhetero_pct", "presets": ["general_population"], "target": 5.0, "tol": 1.0, "severity": "warn", "tier": "C", "source": "中国人的性 2015: 自认同性恋 4.4%、同性爱欲 5.1% [待核原表]"},
+    {"id": "drug_never_pct", "presets": ["general_population"], "min": 99.5, "severity": "fail", "tier": "A", "source": "国家禁毒委《2020年中国毒情形势报告》: 现有吸毒人员约占总人口 0.13%"},
+    {"id": "cn_pct", "presets": ["general_population"], "min": 100.0, "severity": "fail", "tier": "A", "source": "预设定义: 大陆全人口抽样"},
+
+    {"id": "jsd_age_bracket", "presets": ["general_population"], "max": 0.005, "severity": "fail", "tier": "A", "source": "七普年鉴-2020 分年龄人口 (JSD, bits)"},
+    {"id": "jsd_province", "presets": ["general_population"], "max": 0.005, "severity": "fail", "tier": "A", "source": "七普 31 省常住人口占比 (JSD, bits)"},
+    {"id": "jsd_ethnicity", "presets": ["general_population"], "max": 0.005, "severity": "fail", "tier": "A", "source": "七普年鉴-2020 表 2-1 56 民族 (JSD, bits)"},
+    {"id": "jsd_industry", "presets": ["general_population"], "max": 0.03, "severity": "warn", "tier": "B", "source": "七普年鉴 就业行业结构 (已按 GB/T 4754 归并到 14 类；年龄/学生/退休门控会改变分布)"}
+  ],
+  "structure_checks": [
+    {"id": "edu_income", "desc": "学历 ↔ 年收入档 (Kendall τ-b)", "min": 0.15, "tier": "D", "note": "方向性常识：Mincer 型学历回报为正"},
+    {"id": "age_bmi", "desc": "年龄 ↔ BMI 档 (τ-b)", "min": 0.05, "tier": "B", "note": "成年 BMI 随年龄上升至 50-60 岁"},
+    {"id": "age_married", "desc": "年龄 ↔ 已婚 (τ-b)", "min": 0.10, "presets": ["general_population"], "tier": "B", "note": "婚姻状况随年龄累积"},
+    {"id": "age_has_child", "desc": "年龄 ↔ 有子女 (τ-b)", "min": 0.15, "tier": "B"},
+    {"id": "smoke_edu_male", "desc": "男性: 吸烟 ↔ 学历 (τ-b)", "max": -0.02, "tier": "B", "note": "中国成人烟草调查的反向学历梯度"},
+    {"id": "exercise_health", "desc": "运动 ↔ 健康 (τ-b)", "min": 0.03, "tier": "C"},
+    {"id": "height_weight_male", "desc": "男性: 身高 ↔ 体重 (Pearson r)", "min": 0.30, "tier": "B"},
+    {"id": "height_weight_female", "desc": "女性: 身高 ↔ 体重 (Pearson r)", "min": 0.30, "tier": "B"},
+    {"id": "age_height_male", "desc": "男性: 年龄 ↔ 身高 (Pearson r)", "max": -0.05, "tier": "B", "note": "代际增高 + 老年缩减"},
+    {"id": "tier_income", "desc": "现居城市线级(高→低) ↔ 年收入档 (τ-b)", "min": 0.03, "tier": "B"}
+  ],
+  "reference_thresholds": {
+    "max_marginal_jsd": 0.05,
+    "max_assoc_mad": 0.06,
+    "note": "仅在提供 --reference (真实/半真实微观数据) 时启用"
+  }
+}

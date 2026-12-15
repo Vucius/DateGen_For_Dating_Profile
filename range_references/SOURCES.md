@@ -149,3 +149,6 @@
 
 > [!IMPORTANT]
 > 发表或对外引用时，B 组请写明实际数据年份与推算方式，C 组请表述为“最接近的可得数据（年份 xxxx）”或“建模先验”，不要统称为“2020 年统计数据”。标为 [待核原表] 的数值只见于二次转载，正式使用前应回查原始出版物。
+
+> [!NOTE]
+> **可执行的校准与字段证据**：每个字段的证据等级（A/B/C/D/E）见 [FIELD_EVIDENCE.md](FIELD_EVIDENCE.md)；对应的量化目标与容差见 [calibration_targets.json](calibration_targets.json)，由 `scripts/fidelity_report.py` 自动检查（使用说明见 [docs/FIDELITY.md](../docs/FIDELITY.md)）。2026-12-15 的逐项回查与由此发现的偏差见 [补充核验 §11](Archive/2020年基准替代来源补充核验.md)。

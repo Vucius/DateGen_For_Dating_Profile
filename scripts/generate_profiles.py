@@ -35,7 +35,7 @@ from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Set,
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dategen_rules as R  # noqa: E402
 
-GENERATOR_VERSION = "2.0.0"
+GENERATOR_VERSION = "2.2.0"
 BASELINE_YEAR = R.BASELINE_YEAR
 VALID_PRESETS = ("urban_dating", "tier1_elite", "general_population")
 
@@ -213,6 +213,38 @@ SMOKING_EDU_FACTOR: Dict[str, float] = {
     "高中及以下": 1.15, "大专": 1.0, "本科": 0.82, "硕士": 0.70, "博士": 0.62,
 }
 
+# Age-dependent BMI means (piecewise-linear knots; 三级·建模估算). Calibrated so that the
+# general_population preset reproduces the 2020 nutrition report adult anchors: mean weight
+# 69.6 kg (M) / 59.0 kg (F) and overweight 34.3% (24<=BMI<28) / obesity 16.4% (BMI>=28).
+# A flat N(23.5, 3.4) / N(22.0, 3.0) BMI (the previous model) under-produced obesity (~6%) and
+# female weight (-4.7 kg) because adult BMI rises steadily into the 50s-60s.
+BMI_MEAN_KNOTS: Dict[str, List[Tuple[int, float]]] = {
+    "男": [(18, 21.8), (25, 23.6), (35, 25.0), (45, 25.6), (55, 25.8), (65, 25.3), (75, 24.3), (90, 22.0)],
+    "女": [(18, 20.6), (25, 21.9), (35, 23.5), (45, 24.7), (55, 25.6), (65, 25.7), (75, 25.0), (90, 22.8)],
+}
+BMI_LOG_SIGMA = 0.145
+
+# Cohort height gradient (cm per year of age around the 18-44 anchor midpoint age 31.5); the
+# 2000->2020 secular trend of the 20-24 group is +2.9 cm / +2.0 cm (国民体质监测 2000 vs 2020).
+HEIGHT_COHORT_SLOPE_YOUNG: Dict[str, float] = {"男": 0.15, "女": 0.13}   # age <= 44
+HEIGHT_COHORT_SLOPE_OLD: Dict[str, float] = {"男": 0.12, "女": 0.10}     # age > 44 (cohort + age loss)
+HEIGHT_ANCHOR_MID_AGE = 31.5
+
+# Regional college+ (大专及以上) prevalence relative to the national figure (15.47 per 100 residents),
+# from 七普公报(第六号) / 年鉴 per-100k table: 北京 41.98, 上海 33.87, 天津 26.94, 江苏 18.66, 浙江 16.99,
+# 广东 15.70 (see range_references/Archive/2020年第七次全国人口普查_受教育程度与文化程度统计.md).
+# Only these six provinces are census-anchored; the remaining 25 share one residual multiplier chosen
+# at init so the national mean multiplier stays exactly 1 (三级·建模估算 for individual provinces).
+PROVINCE_COLLEGE_RATIO_ANCHORS: Dict[str, float] = {
+    "北京市": 41.98 / 15.47, "上海市": 33.87 / 15.47, "天津市": 26.94 / 15.47,
+    "江苏省": 18.66 / 15.47, "浙江省": 16.99 / 15.47, "广东省": 15.70 / 15.47,
+}
+
+# Mandarin proficiency by age for the general_population preset (national 80.72%, 语委 2020),
+# with an education modifier; (age upper bound, probability).
+MANDARIN_BY_AGE: List[Tuple[int, float]] = [(24, 0.985), (34, 0.97), (44, 0.94), (54, 0.86), (64, 0.76), (200, 0.58)]
+MANDARIN_EDU_FACTOR: Dict[str, float] = {"高中及以下": 0.93, "大专": 1.06, "本科": 1.10, "硕士": 1.12, "博士": 1.12}
+
 HOBBY_PHRASES_BY_TAG: Dict[str, List[str]] = {
     "户外运动": [
         "周末徒步爬山", "城市夜跑", "羽毛球约球", "健身房撸铁", "骑行露营", "游泳",
@@ -288,6 +320,15 @@ OPTIONAL_COUPLED_GROUPS: List[Tuple[str, ...]] = [
 
 def _clamp(val: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, val))
+
+
+def _interp_knots(knots: Sequence[Tuple[int, float]], x: float) -> float:
+    if x <= knots[0][0]:
+        return knots[0][1]
+    for (x0, y0), (x1, y1) in zip(knots, knots[1:]):
+        if x <= x1:
+            return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+    return knots[-1][1]
 
 
 def _weighted_choice(rng: random.Random, items: Sequence[Any], weights: Sequence[float]) -> Any:
@@ -385,6 +426,17 @@ class DatingProfileGenerator:
         raw_pw = [float(p["pop_weight_2020"]) for p in self.provinces]
         pw_total = sum(raw_pw)
         self.province_weights: List[float] = [w / pw_total for w in raw_pw]
+        anchored_mass = sum(
+            w * PROVINCE_COLLEGE_RATIO_ANCHORS[p["name"]]
+            for p, w in zip(self.provinces, self.province_weights) if p["name"] in PROVINCE_COLLEGE_RATIO_ANCHORS
+        )
+        anchored_weight = sum(
+            w for p, w in zip(self.provinces, self.province_weights) if p["name"] in PROVINCE_COLLEGE_RATIO_ANCHORS
+        )
+        residual = (1.0 - anchored_mass) / max(1e-9, 1.0 - anchored_weight)
+        self.college_ratio_by_province: Dict[str, float] = {
+            p["name"]: PROVINCE_COLLEGE_RATIO_ANCHORS.get(p["name"], residual) for p in self.provinces
+        }
         self.tier_cities: Dict[str, List[Tuple[Dict[str, Any], Dict[str, Any]]]] = {
             "一线": [], "新一线": [], "二线": [], "三线": [], "四线": [], "五线": [],
         }
@@ -611,7 +663,7 @@ class DatingProfileGenerator:
             return "汉族"
         return _weighted_choice(self.rng, self.minority_groups, self.minority_weights)
 
-    def _gen_education(self, age: int, city_tier: str) -> str:
+    def _gen_education(self, age: int, city_tier: str, province: Optional[str] = None) -> str:
         edu_opts = self.dicts["education"]  # ["高中及以下", "大专", "本科", "硕士", "博士"]
         if self.preset == "tier1_elite":
             weights = [0.03, 0.12, 0.55, 0.25, 0.05]
@@ -631,6 +683,12 @@ class DatingProfileGenerator:
                 weights = [0.600, 0.170, 0.190, 0.035, 0.005]
             else:
                 weights = [0.550, 0.220, 0.210, 0.020, 0.000]
+            # Regional gradient (residence-based, as in the census): scale the college+ probability
+            # by the province ratio while keeping the within-college level mix unchanged.
+            ratio = self.college_ratio_by_province.get(province or "", 1.0)
+            p_college = min(0.92, (1.0 - weights[0]) * ratio)
+            old_college = max(1e-9, 1.0 - weights[0])
+            weights = [1.0 - p_college] + [w * p_college / old_college for w in weights[1:]]
         else:  # urban_dating
             if city_tier in ("一线", "新一线", "海外"):
                 weights = [0.08, 0.20, 0.52, 0.17, 0.03]
@@ -648,7 +706,13 @@ class DatingProfileGenerator:
 
     def _gen_languages(self, education: str, age: int, hukou_prov: str, cur_prov: str, country: str) -> List[str]:
         langs: List[str] = []
-        if self.rng.random() < 0.985:
+        if self.preset == "general_population":
+            # National Mandarin proficiency 80.72% (教育部/语委 2020): strong age and education gradient
+            p_mandarin = next(p for ub, p in MANDARIN_BY_AGE if age <= ub) * MANDARIN_EDU_FACTOR[education]
+            mandarin_p = min(0.995, p_mandarin) if country == "CN" else 0.985
+        else:
+            mandarin_p = 0.985
+        if self.rng.random() < mandarin_p:
             langs.append("普通话")
 
         edu_idx = EDUCATION_ORDER.index(education)
@@ -678,7 +742,8 @@ class DatingProfileGenerator:
             langs.append("其他")
 
         if not langs:
-            langs.append("普通话")
+            # non-Mandarin speakers fall back to a regional dialect / minority language ("其他")
+            langs.append("其他" if self.preset == "general_population" else "普通话")
         return langs
 
     def _gen_industry_and_income(
@@ -850,17 +915,32 @@ class DatingProfileGenerator:
             "parents_relationship": parents_rel,
         }
 
+    @staticmethod
+    def _mean_height(gender: str, age: int, anchor: float) -> float:
+        """Mean height (cm): 18-44 anchor at the midpoint age, with a cohort gradient."""
+        young_slope = HEIGHT_COHORT_SLOPE_YOUNG[gender]
+        if age <= 44:
+            return anchor + young_slope * (HEIGHT_ANCHOR_MID_AGE - age)
+        at_44 = anchor + young_slope * (HEIGHT_ANCHOR_MID_AGE - 44)
+        return at_44 - HEIGHT_COHORT_SLOPE_OLD[gender] * (age - 44)
+
+    def _sample_bmi(self, gender: str, age: int) -> float:
+        mean_bmi = _interp_knots(BMI_MEAN_KNOTS[gender], age)
+        # log-normal (right-skewed) with E[BMI] = mean_bmi
+        bmi = mean_bmi * math.exp(self.rng.gauss(-0.5 * BMI_LOG_SIGMA ** 2, BMI_LOG_SIGMA))
+        return _clamp(bmi, 15.8, 38.0)
+
     def _gen_physical(self, gender: str, age: int) -> Tuple[int, int, List[int], float]:
         """Height, weight, anatomically consistent [bust, waist, hips], and BMI.
 
         Height anchors (169.7 / 158.0 cm) are the 18-44 means of the 2020 nutrition report
-        (2015-2019 surveillance). Older cohorts are shorter (secular trend + age-related
-        loss); a linear decrement above 44 is applied (三级·建模估算, ~3 cm at age 70).
+        (2015-2019 surveillance), with a cohort gradient (taller when younger; shorter above 44
+        through secular trend + age-related loss; 三级·建模估算). BMI is age-dependent and
+        log-normal (see BMI_MEAN_KNOTS).
         """
-        cohort_drop = max(0, age - 44)
         if gender == "男":
-            height = int(_clamp(round(self.rng.gauss(169.7 - 0.12 * cohort_drop, 6.5)), 150, 200))
-            bmi = _clamp(self.rng.gauss(23.5, 3.4), 16.5, 35.5)
+            height = int(_clamp(round(self.rng.gauss(self._mean_height(gender, age, 169.7), 6.5)), 150, 200))
+            bmi = self._sample_bmi(gender, age)
             weight = int(_clamp(round(bmi * (height / 100.0) ** 2), 30, 200))
             bust = int(_clamp(round(self.rng.gauss(93.0 + (height - 170) * 0.28 + (bmi - 23.5) * 1.55, 3.2)), 76, 130))
             hips = int(_clamp(round(self.rng.gauss(94.0 + (height - 170) * 0.26 + (bmi - 23.5) * 1.40, 3.0)), 78, 130))
@@ -868,8 +948,8 @@ class DatingProfileGenerator:
             max_waist = min(118, bust - 2, hips - 2)
             waist = int(_clamp(waist_raw, 60, max(60, max_waist)))
         else:
-            height = int(_clamp(round(self.rng.gauss(158.0 - 0.10 * cohort_drop, 6.0)), 140, 185))
-            bmi = _clamp(self.rng.gauss(22.0, 3.0), 15.8, 33.5)
+            height = int(_clamp(round(self.rng.gauss(self._mean_height(gender, age, 158.0), 6.0)), 140, 185))
+            bmi = self._sample_bmi(gender, age)
             weight = int(_clamp(round(bmi * (height / 100.0) ** 2), 30, 200))
             bust = int(_clamp(round(self.rng.gauss(84.0 + (height - 158) * 0.22 + (bmi - 22.0) * 1.40, 2.8)), 70, 125))
             # No forced hips > bust: both orderings occur naturally (only waist is constrained)
@@ -1027,7 +1107,13 @@ class DatingProfileGenerator:
         if "清真饮食" in diet or religion == "伊斯兰教":
             # Declared Islamic adherence / halal diet implies abstinence from alcohol
             d_weights = [1.0, 0.0, 0.0]
+        elif self.preset == "general_population":
+            # 2020 nutrition report: 18+ past-30-day drinking 46.2% (M) / 10.2% (F); among drinkers
+            # roughly 28% are habitual ("经常饮酒"), see alcohol_frequency below (daily ≈ 19.9%).
+            drink_rate = 0.462 if gender == "男" else 0.102
+            d_weights = [1.0 - drink_rate, drink_rate * 0.72, drink_rate * 0.28]
         elif gender == "男":
+            # Urban dating presets keep the lifetime-style prior (not anchored to a 2020 statistic).
             d_weights = [0.32, 0.52, 0.16]
         else:
             d_weights = [0.62, 0.35, 0.03]
@@ -1037,6 +1123,9 @@ class DatingProfileGenerator:
             alcohol_freq = "从不"
         elif drinks == "偶尔饮/社交饮":
             alcohol_freq = _weighted_choice(self.rng, ["每月几次", "每周几次"], [0.80, 0.20])
+        elif self.preset == "general_population":
+            # daily share among all drinkers ≈ 0.28 * 0.70 ≈ 19.6% (2020 report: 19.9%)
+            alcohol_freq = _weighted_choice(self.rng, ["每月几次", "每周几次", "每天"], [0.05, 0.25, 0.70])
         else:
             alcohol_freq = _weighted_choice(self.rng, ["每月几次", "每周几次", "每天"], [0.10, 0.68, 0.22])
 
@@ -1440,7 +1529,7 @@ class DatingProfileGenerator:
             else ""
         )
         ethnicity = self._gen_ethnicity(hukou_loc["province"])
-        education = self._gen_education(age, current_loc["tier_2020"])
+        education = self._gen_education(age, current_loc["tier_2020"], current_loc["province"])
         languages = self._gen_languages(education, age, hukou_loc["province"], current_loc["province"], country)
         industry, annual_income, income_bracket, is_retired = self._gen_industry_and_income(
             age, gender, education, current_loc["tier_2020"]
