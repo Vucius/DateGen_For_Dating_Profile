@@ -21,3 +21,10 @@ venv/
 # Local temporary files
 *.tmp
 *.log
+
+# Generated datasets are released as versioned, hash-pinned artefacts, not committed to git
+datasets/*
+!datasets/.gitkeep
+
+# Release data shards are published as hash-pinned artefacts (e.g. Zenodo); reports/SHA256SUMS/RELEASE.json may be committed
+releases/*/data/*.jsonl

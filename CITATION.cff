@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "If you use this software or the datasets it generates, please cite it as below and state the generator version, seed and preset (see the *_manifest.json files). The data are synthetic and calibrated to 2020 mainland-China marginals only; joint distributions are not validated against real data."
+title: "DateGen for Dating Profile: a calibrated synthetic dating-profile dataset generator"
+type: software
+version: 2.3.0
+date-released: 2026-12-15
+license: CC-BY-NC-SA-4.0
+authors:
+  - name: "Vucius"
+repository-code: "https://github.com/"   # TODO: replace with the public repository URL before release
+keywords:
+  - synthetic data
+  - dating profiles
+  - federated learning
+  - China 2020 census

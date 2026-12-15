@@ -18,7 +18,8 @@ DateGen_For_Dating_Profile/
 ├── data format specification.org   # Original schema & data range specification
 ├── LICENSE                          # Project License
 ├── README.md                        # Documentation (This file)
-├── docs/                            # FIDELITY.md (evaluation guide), FEDERATED.md (FL partitioning guide)
+├── docs/                            # DATASET_CARD.md (datasheet + ethics), FIDELITY.md, FEDERATED.md
+├── releases/                        # Built releases: reports, SHA256SUMS, RELEASE.json (data shards git-ignored)
 ├── datasets/                        # Output folder for generated dating profile datasets
 │   └── .gitkeep
 ├── dicts/                           # Standardized categorical dictionary files (JSON)
@@ -70,6 +71,7 @@ DateGen_For_Dating_Profile/
 ├── scripts/                         # Script directory
 │   ├── dategen_rules.py             # Shared constants & cross-field rules (generator + validator)
 │   ├── generate_dicts.py            # Script to generate categorical dictionary JSON files
+│   ├── build_release.py             # Reproducible, hash-pinned release builder (generate + validate + fidelity + SHA256SUMS)
 │   ├── fidelity_report.py           # Quantitative fidelity report (calibration, JSD, structure, optional real-data comparison)
 │   ├── partition_clients.py         # Federated-learning client partitioner (iid / group / dirichlet) with heterogeneity manifest
 │   ├── generate_profiles.py         # Core 2020-baseline streaming dataset generator
@@ -101,6 +103,7 @@ Contains utility scripts:
 - `dategen_rules.py`: Single source of truth for constants and cross-field constraints (education minimum ages, credit score/rating mapping, semantic keyword sets) shared by the generator and the validator.
 - `generate_dicts.py`: Extracts and writes the 35 categorical dictionary JSON files.
 - `generate_profiles.py`: Programmatically generates 2020-baseline simulated dating profile datasets (JSON, JSONL, CSV) with O(1)-memory streaming, sharding, train/val/test splitting, strict cross-field coherence, leakage-free missingness, and a reproducibility manifest (`*_manifest.json`: config, git commit, Python version, per-file SHA-256 and row counts).
+- `build_release.py`: One-command official release (`--version 1.0.0`): generates the sharded `general_population` dataset, audits it, runs the fidelity checks, and writes `SHA256SUMS` + `RELEASE.json`. Refuses to run on a dirty git tree (or use `--allow-dirty` for a marked draft) and fails on any violation. See [docs/DATASET_CARD.md](docs/DATASET_CARD.md) for scope, limitations and ethics.
 - `fidelity_report.py`: Quantitative statistical-fidelity audit. Checks observed marginals against [`calibration_targets.json`](range_references/calibration_targets.json) (`|obs − target| ≤ tol + 3·SE`), Jensen–Shannon distances to census distributions, known-direction association checks, a 15×15 Cramér's V matrix, and — if you supply recoded real microdata via `--reference` — marginal/association/direction agreement. Exit code is non-zero when a `fail`-severity check fails. See [docs/FIDELITY.md](docs/FIDELITY.md).
 - `partition_clients.py`: Splits a dataset into FL client shards (`iid`, feature-skewed `group`, label-skewed `dirichlet`) with an optional IID global test set and a manifest of per-client label/feature skew (JSD). See [docs/FEDERATED.md](docs/FEDERATED.md).
 - `validate_dataset.py`: Audits any generated dataset (`.json`, `.jsonl`, `.csv`, or sharded directory) against the **full JSON Schema** (all 51 fields), `user_id` uniqueness, hard cross-field rules (audit fails on any violation), and soft semantic plausibility warnings, then outputs a 2020 baseline Data Card report. In a directory, manifests are ignored and duplicate formats of the same stem (e.g. after `--format all`) are read only once.
@@ -231,6 +234,10 @@ Key CLI options:
 > Only `general_population` is calibrated against national statistics. `urban_dating` / `tier1_elite` are selected
 > (online-dater) populations: their distributions are design priors. Joint distributions (correlations) have **not**
 > been validated against real microdata — see [FIELD_EVIDENCE.md](range_references/FIELD_EVIDENCE.md).
+
+Runtime has **no third-party dependencies** (see `requirements.txt`; Python ≥ 3.9). CI (`.github/workflows/tests.yml`)
+runs the unit tests plus a generate → validate → fidelity → partition smoke test on Python 3.9–3.12. Cite via
+`CITATION.cff` (fill in the repository URL before release) and always report generator version, seed and preset.
 
 ### Running Tests
 

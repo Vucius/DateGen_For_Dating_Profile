@@ -1,0 +1,6 @@
+# DateGen has no third-party runtime dependencies: every script uses the Python 3 standard library only.
+# Supported: Python >= 3.9 (developed and tested on 3.9; CI also runs 3.10-3.12).
+#
+# Optional, only for analyses outside this repository (e.g. TSTR / model training on exported data):
+#   scikit-learn>=1.3
+#   numpy>=1.24

@@ -35,7 +35,7 @@ from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Set,
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dategen_rules as R  # noqa: E402
 
-GENERATOR_VERSION = "2.2.0"
+GENERATOR_VERSION = "2.3.0"
 BASELINE_YEAR = R.BASELINE_YEAR
 VALID_PRESETS = ("urban_dating", "tier1_elite", "general_population")
 
@@ -229,6 +229,20 @@ BMI_LOG_SIGMA = 0.145
 HEIGHT_COHORT_SLOPE_YOUNG: Dict[str, float] = {"男": 0.15, "女": 0.13}   # age <= 44
 HEIGHT_COHORT_SLOPE_OLD: Dict[str, float] = {"男": 0.12, "女": 0.10}     # age > 44 (cohort + age loss)
 HEIGHT_ANCHOR_MID_AGE = 31.5
+
+# Gender pay gap multipliers applied on top of the industry/education/experience model. The ratio
+# F/M = 0.84/1.06 ≈ 0.79 sits inside the 75%-82% range reported for urban workers around 2020
+# (consulting / 人社 summaries; 三级·二手来源). The only official anchors are 2010 (第三期中国妇女社会地位调查:
+# urban women earn 67.3%, rural 56% of men); the 2020 (第四期) bulletin does not publish a ratio. The
+# pension gap is smaller (D, assumption). Multipliers are centred so the overall mean stays ~unchanged.
+GENDER_INCOME_MULT: Dict[str, float] = {"男": 1.06, "女": 0.84}
+GENDER_PENSION_MULT: Dict[str, float] = {"男": 1.05, "女": 0.88}
+
+# Probability of being an only child by birth cohort *before* the one-child policy (1979/1980).
+# Qualitative anchor only (policy history: pre-1980 cohorts are overwhelmingly non-only-children,
+# "single digit" even in big cities); the numeric values are modelling assumptions (D).
+ONLY_CHILD_P_PRE1970 = 0.03
+ONLY_CHILD_P_1970S = {"urban": 0.08, "other": 0.04}
 
 # Regional college+ (大专及以上) prevalence relative to the national figure (15.47 per 100 residents),
 # from 七普公报(第六号) / 年鉴 per-100k table: 北京 41.98, 上海 33.87, 天津 26.94, 江苏 18.66, 浙江 16.99,
@@ -768,7 +782,7 @@ class DatingProfileGenerator:
             tier_mult = TIER_INCOME_MULTIPLIER.get(city_tier, 0.80)
             edu_mult = EDUCATION_INCOME_MULTIPLIER[education]
             base_pension = 36_000 if self.preset != "general_population" else 24_000
-            adj_median = base_pension * (0.55 + 0.45 * tier_mult) * (0.75 + 0.25 * edu_mult)
+            adj_median = base_pension * (0.55 + 0.45 * tier_mult) * (0.75 + 0.25 * edu_mult) * GENDER_PENSION_MULT[gender]
             raw = self.rng.lognormvariate(math.log(max(adj_median, 8_000)), 0.50)
             income = int(_clamp(round(raw, -3), 0, 450_000))
             return industry, income, _income_to_bracket(income), True
@@ -826,7 +840,7 @@ class DatingProfileGenerator:
             if age > 55:
                 exp_mult *= 0.82
             preset_mult = 1.18 if self.preset == "tier1_elite" else (0.78 if self.preset == "general_population" else 1.0)
-            adj_median = median_cny * tier_mult * edu_mult * exp_mult * preset_mult
+            adj_median = median_cny * tier_mult * edu_mult * exp_mult * preset_mult * GENDER_INCOME_MULT[gender]
             raw = self.rng.lognormvariate(math.log(max(adj_median, 15_000)), sigma)
             income = int(_clamp(round(raw, -3), 0, 10_000_000))
 
@@ -903,8 +917,11 @@ class DatingProfileGenerator:
             only_p = 0.68
         elif 1980 <= birth_year <= 2002:
             only_p = 0.45
+        elif birth_year >= 1970:
+            urban = city_tier in ("一线", "新一线", "二线", "海外")
+            only_p = ONLY_CHILD_P_1970S["urban" if urban else "other"]
         else:
-            only_p = 0.25
+            only_p = ONLY_CHILD_P_PRE1970
         sibling = _weighted_choice(self.rng, fb["sibling_status"], [only_p, 1.0 - only_p])
         ss_p = 0.82 if city_tier in ("一线", "新一线", "二线", "海外") else 0.64
         social_sec = _weighted_choice(self.rng, fb["parents_social_security"], [ss_p, 1.0 - ss_p])

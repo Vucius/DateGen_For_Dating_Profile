@@ -52,7 +52,10 @@ class TestCalibrationOnGeneralPopulation(unittest.TestCase):
     def test_every_check_has_a_registered_metric(self) -> None:
         reference_ids = {"jsd_age_bracket", "jsd_province", "jsd_ethnicity", "jsd_industry"}
         for chk in self.targets["checks"]:
-            self.assertTrue(chk["id"] in fr.METRICS or chk["id"] in reference_ids, chk["id"])
+            if "ratio_of" in chk:
+                self.assertTrue(all(m in fr.METRICS for m in chk["ratio_of"]), chk["id"])
+            else:
+                self.assertTrue(chk["id"] in fr.METRICS or chk["id"] in reference_ids, chk["id"])
             self.assertIn(chk["severity"], ("fail", "warn"))
         for chk in self.targets["structure_checks"]:
             self.assertIn(chk["id"], fr.STRUCTURE)
@@ -75,6 +78,14 @@ class TestCalibrationOnGeneralPopulation(unittest.TestCase):
         self.assertEqual(results["weight_f_adult"]["status"], "FAIL")
         self.assertEqual(results["obese_pct"]["status"], "FAIL")
         self.assertEqual(results["mandarin_pct"]["status"], "FAIL")
+
+    def test_gender_pay_gap_and_cohort_only_child_are_present(self) -> None:
+        results = {r["id"]: r for r in fr.evaluate_checks(self.acc, self.targets, "general_population")}
+        ratio = results["income_ratio_f_over_m"]["observed"]
+        self.assertTrue(0.70 < ratio < 0.88, ratio)
+        self.assertEqual(results["income_ratio_f_over_m"]["status"], "PASS")
+        self.assertLess(results["only_child_pre1980_pct"]["observed"], 8.0)
+        self.assertEqual(results["only_child_pre1980_pct"]["status"], "PASS")
 
     def test_urban_presets_have_no_national_marginal_checks(self) -> None:
         results = fr.evaluate_checks(self.acc, self.targets, "urban_dating")

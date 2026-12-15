@@ -23,6 +23,8 @@
     {"id": "college_plus_bj_pct", "presets": ["general_population"], "target": 52.9, "tol": 7.0, "severity": "fail", "tier": "B", "source": "七普年鉴: 北京大专及以上 41.98/100 人，约为全国 15.47 的 2.71 倍；× 成人全国 19.5%", "note": "按居住省(current_location)；比例换算，非直接公布的成人口径"},
     {"id": "college_plus_sh_pct", "presets": ["general_population"], "target": 42.7, "tol": 7.0, "severity": "fail", "tier": "B", "source": "七普年鉴: 上海 33.87/100 人，约为全国 2.19 倍"},
     {"id": "college_plus_gd_pct", "presets": ["general_population"], "target": 19.8, "tol": 3.0, "severity": "fail", "tier": "B", "source": "七普年鉴: 广东 15.70/100 人，约为全国 1.01 倍"},
+    {"id": "income_ratio_f_over_m", "presets": ["general_population"], "ratio_of": ["income_f_25_54", "income_m_25_54"], "range": [0.65, 0.88], "severity": "warn", "tier": "C", "source": "2010 第三期妇女地位调查: 城镇女性为男性 67.3%；2020 前后咨询/人社口径 75%-82%（二手）；第四期(2020)未公布比例", "note": "25-54 岁在业非学生均值比；个体层面系数 0.84/1.06≈0.79"},
+    {"id": "only_child_pre1980_pct", "presets": ["general_population"], "max": 8.0, "severity": "warn", "tier": "D", "source": "独生子女政策自 1979/1980 起；此前出生队列独生子女极少（定性依据，数值为建模假设）"},
     {"id": "married_pct", "presets": ["general_population"], "target": 71.33, "tol": 3.0, "severity": "fail", "tier": "B", "source": "七普长表 15 岁以上有配偶 71.33%", "note": "15+ 与 18+ 口径差；已婚 = marital_status 已婚"},
     {"id": "widowed_pct", "presets": ["general_population"], "target": 5.9, "tol": 1.5, "severity": "fail", "tier": "B", "source": "七普长表 丧偶 5.69% (15+)，换算到 18+ ≈5.9%"},
     {"id": "divorced_pct", "presets": ["general_population"], "range": [1.0, 3.5], "severity": "warn", "tier": "C", "source": "归档要点 1.38% 与二次转载估计 2%-3% 相互冲突，原表未核", "note": "待回查《中国人口普查年鉴-2020》表 5-1"},

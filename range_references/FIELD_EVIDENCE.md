@@ -41,12 +41,12 @@
 | 12 | `languages` | B | 2020 | 语委报告：普通话 80.72% | `mandarin_pct` | 英语/日语等为 D；v2.1.0 起 general_population 按年龄×学历校准普通话 |
 | 13 | `education` | B | 2020 | 七普公报(第六号) | `college_plus_pct`, `college_plus_{bj,sh,gd}_pct` | 成人口径为换算值；v2.2.0 起按居住省加入地区梯度（仅 6 省有七普锚点，其余 25 省共享残差比例） |
 | 14 | `industry` | B | 2020 | 七普年鉴就业行业 → 14 类归并 | `jsd_industry` (warn) | 归并与门控会偏离原结构 |
-| 15 | `annual_income` | B | 2020 | 统计局分行业工资 + 对数正态拟合 | — | 无个人收入分布微观校验 |
+| 15 | `annual_income` | B/C | 2020 | 统计局分行业工资 + 对数正态拟合；性别差异系数 F/M≈0.79 | `income_ratio_f_over_m` (warn) | 性别比无 2020 官方公布值（2010 城镇 67.3%，二手口径 75%-82%）；无个人收入分布微观校验；v2.3.0 起含性别项 |
 | 16 | `income_bracket` | E | — | 由 annual_income 推导 | — | |
 | 17 | `marital_status` | B | 2020 | 七普长表 | `married_pct`, `widowed_pct`, `divorced_pct` (warn) | 离婚占比来源冲突，见补充核验 §11 |
 | 18 | `offspring` | C | 2020 | 民政/七普家庭结构 | — | 与婚姻联动规则为 D |
 | 19 | `credit_score` / `credit_rating` | D | — | 央行未公布分布 | — | 商业口径，建模先验 |
-| 20 | `family_background` | C | 2020 | 户规模、独生子女率(80/90 后) | — | 独生子女率针对相亲主体，非全人口 |
+| 20 | `family_background` | C/D | 2020 | 户规模、独生子女率(80/90 后)；1980 年前出生队列仅有定性依据 | `only_child_pre1980_pct` (warn, max 8%) | 1980 年后分城乡取值针对相亲主体；1980 年前数值（1970 前 3%、1970s 4%–8%）为建模假设 (D)；v2.3.0 修正此前对所有早期队列统一 25% 的错误 |
 | 21 | `height_cm` | A/C | 2015-19 / 2020 | 营养报告 18-44 岁；体质监测 20-24 岁 | `height_*_18_44` (fail), `height_*_20_24` (warn) | 两项调查相差约 1.5 cm，已折中并加代际斜率 |
 | 22 | `weight_kg` | A | 2015-19 | 营养报告 18+ 均重；超重 34.3% / 肥胖 16.4% | `weight_*_adult`, `overweight_pct`, `obese_pct` | v2.1.0 改为年龄相关 BMI |
 | 23 | `measurements_cm` | D | 1988/2014-18 | 无全国 2020 厘米均值 | — | 由身高/BMI 回归生成，**不应用作真实三围** |

@@ -203,6 +203,13 @@ METRICS: Dict[str, Tuple[str, Callable, Callable]] = {
                             lambda r: r.get("education") is not None and (r.get("current_location") or {}).get("province") == "上海市"),
     "college_plus_gd_pct": ("ratio", lambda r: r["education"] != "高中及以下",
                             lambda r: r.get("education") is not None and (r.get("current_location") or {}).get("province") == "广东省"),
+    "income_m_25_54": ("mean", lambda r: r["annual_income"], lambda r: _m(r) and isinstance(r.get("age"), int)
+                       and 25 <= r["age"] <= 54 and r.get("annual_income") is not None and r.get("industry") != "学生"),
+    "income_f_25_54": ("mean", lambda r: r["annual_income"], lambda r: _f(r) and isinstance(r.get("age"), int)
+                       and 25 <= r["age"] <= 54 and r.get("annual_income") is not None and r.get("industry") != "学生"),
+    "only_child_pre1980_pct": ("ratio", lambda r: r["family_background"]["sibling_status"] == "独生子女",
+                               lambda r: (r.get("family_background") or {}).get("sibling_status") is not None
+                               and isinstance(r.get("birthday"), str) and int(r["birthday"][:4]) < 1980),
     "married_pct": ("ratio", lambda r: r["marital_status"] == "已婚", lambda r: r.get("marital_status") is not None),
     "widowed_pct": ("ratio", lambda r: r["marital_status"] == "丧偶单身", lambda r: r.get("marital_status") is not None),
     "divorced_pct": ("ratio", lambda r: r["marital_status"] == "离异单身", lambda r: r.get("marital_status") is not None),
@@ -408,9 +415,22 @@ def evaluate_checks(acc: Accumulator, targets: Dict[str, Any], preset: Optional[
             continue
         cid = chk["id"]
         row = {k: chk.get(k) for k in ("id", "target", "tol", "min", "max", "range", "severity", "tier", "source", "note")}
-        if cid in refs:
+        if "ratio_of" in chk:
+            num_id, den_id = chk["ratio_of"]
+            a, _, na = observed_metric(acc, num_id)
+            b, _, nb = observed_metric(acc, den_id)
+            val, se, n = (a / b if a is not None and b else None), 0.0, min(na, nb)
+            if val is not None:  # delta-method standard error of a ratio of means
+                _, sa, _ = observed_metric(acc, num_id)
+                _, sb, _ = observed_metric(acc, den_id)
+                se = val * math.sqrt((sa / a) ** 2 + (sb / b) ** 2)
+        elif cid in refs:
             val = jsd_bits({k: float(v) for k, v in observed_counts[cid].items() if k != -1}, refs[cid])
-            se, n = 0.0, acc.n
+            n = acc.n
+            # Finite-sample bias of the empirical JSD (bits): E[JSD] ~ (k-1) / (8 N ln 2). Treated like a
+            # standard error so small runs are not failed for sampling noise alone.
+            k_cat = sum(1 for w in refs[cid].values() if w > 0)
+            se = (k_cat - 1) / (8.0 * max(n, 1) * math.log(2))
         else:
             val, se, n = observed_metric(acc, cid)
         row.update(observed=val, se=se, n=n)

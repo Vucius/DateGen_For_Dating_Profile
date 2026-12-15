@@ -1,0 +1,21 @@
+name: tests
+on: [push, pull_request]
+jobs:
+  unittest:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.9", "3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: End-to-end smoke (generate, validate, fidelity, partition)
+        run: |
+          python scripts/generate_profiles.py -n 5000 --preset general_population --format jsonl --seed 1 -o /tmp/gp.jsonl
+          python scripts/validate_dataset.py /tmp/gp.jsonl --quiet
+          python scripts/fidelity_report.py /tmp/gp.jsonl --quiet
+          python scripts/partition_clients.py /tmp/gp.jsonl -o /tmp/fl --scheme dirichlet --label education --clients 8 --alpha 0.5 --holdout 0.1
