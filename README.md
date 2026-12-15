@@ -19,7 +19,8 @@ DateGen_For_Dating_Profile/
 ├── LICENSE                          # MIT (source code)
 ├── LICENSE-DATA                     # CC BY-NC-SA 4.0 (datasets, dictionaries, docs)
 ├── LICENSING.md                     # Which licence applies to which files
-├── TODO.md                          # Manual to-do list for the owner (release, licences, data access)
+├── TODO.md                          # Critical path to "academically usable" (owner actions only)
+├── MEMO.md                          # Deferred items, each with a trigger for when to pick it up
 ├── README.md                        # Documentation (This file)
 ├── docs/                            # DATASET_CARD.md (datasheet + ethics), FIDELITY.md, FEDERATED.md
 ├── releases/                        # Built releases: reports, SHA256SUMS, RELEASE.json (data shards git-ignored)
@@ -264,4 +265,4 @@ python3 scripts/generate_dicts.py
 
 Dual-licensed: **MIT** for the source code, **CC BY-NC-SA 4.0** for the generated datasets, dictionaries and documentation.
 Third-party PDFs/web snapshots under `range_references/Archive/` belong to their original publishers. Details:
-[LICENSING.md](LICENSING.md). Open owner tasks before a public release: [TODO.md](TODO.md).
+[LICENSING.md](LICENSING.md). Open owner tasks before a public release: [TODO.md](TODO.md); deferred items: [MEMO.md](MEMO.md).
