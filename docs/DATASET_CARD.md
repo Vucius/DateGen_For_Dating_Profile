@@ -83,11 +83,12 @@ person**; they exist so that FL experiments can include realistic categorical st
   that the data are synthetic and describe the above limitations. Check your institution's policy.
 
 ## 9. Distribution and licence
-* Code and data currently share one licence file: **CC BY-NC-SA 4.0** (non-commercial, share-alike). CC licences are
-  not recommended for software; the owner should decide whether to dual-license code (e.g. MIT/Apache-2.0) and keep
-  CC for data **before** a public release.
-* Data files are not stored in git. Publish `releases/<version>/` (shards, `SHA256SUMS`, `RELEASE.json`, reports) to
-  a DOI-issuing archive (e.g. Zenodo) and put the DOI in `CITATION.cff`.
+* Dual licence (see [LICENSING.md](../LICENSING.md)): **MIT** for source code; **CC BY-NC-SA 4.0** for the generated
+  datasets, dictionaries and documentation. The non-commercial clause is a deliberate default and can be relaxed
+  (CC BY 4.0 / CC0) by the owner before the first DOI-issuing release.
+* Third-party PDFs/snapshots in `range_references/Archive/` are not covered by these licences.
+* Data files are not stored in git. Publish `releases/<version>/` (shards, `LICENSE`, `SHA256SUMS`, `RELEASE.json`,
+  reports) to a DOI-issuing archive (e.g. Zenodo) and put the DOI in `CITATION.cff`.
 
 ## 10. Maintenance
 * Versioning: generator semver (`GENERATOR_VERSION`); any change that alters sampled output bumps it and is logged

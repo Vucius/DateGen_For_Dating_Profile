@@ -16,7 +16,10 @@ This repository provides structured dictionaries, configuration files, and tools
 ```text
 DateGen_For_Dating_Profile/
 ├── data format specification.org   # Original schema & data range specification
-├── LICENSE                          # Project License
+├── LICENSE                          # MIT (source code)
+├── LICENSE-DATA                     # CC BY-NC-SA 4.0 (datasets, dictionaries, docs)
+├── LICENSING.md                     # Which licence applies to which files
+├── TODO.md                          # Manual to-do list for the owner (release, licences, data access)
 ├── README.md                        # Documentation (This file)
 ├── docs/                            # DATASET_CARD.md (datasheet + ethics), FIDELITY.md, FEDERATED.md
 ├── releases/                        # Built releases: reports, SHA256SUMS, RELEASE.json (data shards git-ignored)
@@ -254,3 +257,11 @@ If the specification rules or allowed values change, you can update the script `
 ```bash
 python3 scripts/generate_dicts.py
 ```
+
+---
+
+## License
+
+Dual-licensed: **MIT** for the source code, **CC BY-NC-SA 4.0** for the generated datasets, dictionaries and documentation.
+Third-party PDFs/web snapshots under `range_references/Archive/` belong to their original publishers. Details:
+[LICENSING.md](LICENSING.md). Open owner tasks before a public release: [TODO.md](TODO.md).

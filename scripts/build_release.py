@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """
 Build a reproducible, hash-pinned DateGen release (pure standard library).
 
@@ -15,7 +16,7 @@ Output layout (default `releases/<version>/`; data files are git-ignored, everyt
     data/profiles_2020_general_population_partNNNN.jsonl   sharded data
     data/profiles_2020_general_population_manifest.json    generator manifest (config, per-file sha256)
     reports/audit.md, reports/fidelity.md, reports/fidelity.json
-    SHA256SUMS, RELEASE.json
+    LICENSE (CC BY-NC-SA 4.0 data licence), SHA256SUMS, RELEASE.json
 """
 
 from __future__ import annotations
@@ -103,6 +104,8 @@ def build(version: str, count: int, seed: int, shard_size: int, out_dir: Path, a
         bad = [c["id"] for c in calibration if c["status"] == "FAIL"] + [s["id"] for s in structure if s["status"] == "FAIL"]
         raise RuntimeError(f"fidelity checks failed: {bad}")
 
+    # The data licence travels with the data: ship it inside the release directory.
+    (out_dir / "LICENSE").write_text((BASE_DIR / "LICENSE-DATA").read_text(encoding="utf-8"), encoding="utf-8")
     artefacts: List[Path] = sorted(p for p in out_dir.rglob("*") if p.is_file())
     sums = {str(p.relative_to(out_dir)): _sha256(p) for p in artefacts}
     (out_dir / "SHA256SUMS").write_text("".join(f"{h}  {name}\n" for name, h in sums.items()), encoding="utf-8")
@@ -111,6 +114,7 @@ def build(version: str, count: int, seed: int, shard_size: int, out_dir: Path, a
         "dataset": "DateGen_For_Dating_Profile", "release_version": version, "draft": bool(git["dirty"]),
         "built_at_utc": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat(),
         "git": git, "generator_version": gen_manifest.get("generator_version"), "baseline_year": GP.BASELINE_YEAR,
+        "license": {"data": "CC-BY-NC-SA-4.0", "code": "MIT"},
         "preset": PRESET, "records": acc.n, "seed": seed, "shard_size": shard_size,
         "python_version": platform.python_version(),
         "audit": {"passed": audit["passed"], "violations": audit["total_violations"], "warnings": audit["total_warnings"]},

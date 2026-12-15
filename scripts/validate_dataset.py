@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """
 DateGen For Dating Profile - Dataset Quality Validator & Statistical Auditor.
 

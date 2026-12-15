@@ -4,10 +4,13 @@ title: "DateGen for Dating Profile: a calibrated synthetic dating-profile datase
 type: software
 version: 2.3.0
 date-released: 2026-12-15
-license: CC-BY-NC-SA-4.0
+license:
+  - MIT                # source code
+  - CC-BY-NC-SA-4.0  # generated datasets, dictionaries, documentation (see LICENSING.md)
 authors:
   - name: "Vucius"
-repository-code: "https://github.com/"   # TODO: replace with the public repository URL before release
+repository-code: "https://github.com/Vucius/DateGen_For_Dating_Profile"
+# doi: "10.5281/zenodo.XXXXXXX"   # TODO: add after the Zenodo deposit (see TODO.md)
 keywords:
   - synthetic data
   - dating profiles

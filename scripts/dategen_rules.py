@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """
 DateGen shared rules: single source of truth for constants and cross-field constraints
 used by BOTH `generate_profiles.py` (to generate) and `validate_dataset.py` (to audit).

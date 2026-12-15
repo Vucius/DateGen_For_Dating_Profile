@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 import json
 import sys
 import tempfile
@@ -24,6 +25,9 @@ class TestBuildRelease(unittest.TestCase):
             for name, digest in sums.items():
                 self.assertEqual(br._sha256(out / name), digest)
             self.assertIn("data/profiles_2020_general_population_part0002.jsonl", sums)
+            self.assertIn("LICENSE", sums)
+            self.assertIn("Attribution-NonCommercial-ShareAlike", (out / "LICENSE").read_text(encoding="utf-8"))
+            self.assertEqual(rel["license"], {"data": "CC-BY-NC-SA-4.0", "code": "MIT"})
             # an existing, non-empty release directory must never be overwritten
             self.assertEqual(br.main(["--version", "t", "--count", "1500", "-o", str(out), "--allow-dirty"]), 1)
 

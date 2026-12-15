@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """
 DateGen fidelity report: quantitative statistical-fidelity audit of a generated dataset.
 
