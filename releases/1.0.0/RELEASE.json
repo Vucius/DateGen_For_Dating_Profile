@@ -1,0 +1,40 @@
+{
+  "dataset": "DateGen_For_Dating_Profile",
+  "release_version": "1.0.0",
+  "draft": false,
+  "built_at_utc": "2026-12-15T03:30:10+00:00",
+  "git": {
+    "commit": "816755ee9d603265eb40a76ee80205c0df36619e",
+    "branch": "main",
+    "dirty": false
+  },
+  "generator_version": "2.3.0",
+  "baseline_year": 2020,
+  "preset": "general_population",
+  "records": 100000,
+  "seed": 20201101,
+  "shard_size": 25000,
+  "python_version": "3.9.6",
+  "audit": {
+    "passed": true,
+    "violations": 0,
+    "warnings": 0
+  },
+  "fidelity": {
+    "passed": true,
+    "warn_checks": [],
+    "n_calibration_checks": 37,
+    "n_structure_checks": 10
+  },
+  "sha256": {
+    "data/profiles_2020_general_population_manifest.json": "6129278868b27b5ca7d12411586e3db657967bcc41b4a033185a9f935ddc5780",
+    "data/profiles_2020_general_population_part0001.jsonl": "d81d246048f306500649125195f4537524bb73d600a2f2351ad689bb14c32b25",
+    "data/profiles_2020_general_population_part0002.jsonl": "87160ca10529c905cea0794203b12b7dec49fa8d985c62052c9753b0fd8c04f2",
+    "data/profiles_2020_general_population_part0003.jsonl": "2bafe968bfd2b6c5d637e2137afa08f2237492456c8b2deaacd8719f246ac6f1",
+    "data/profiles_2020_general_population_part0004.jsonl": "2bb53a0404bf5a5ca994c1789129836fa8dd7c341ce088a52225824065dddee3",
+    "reports/audit.md": "1d9af12d93ec723c9f5b16e9fe88291ab3df8fa6f7fb0d47967f733d132f0af1",
+    "reports/fidelity.json": "43d1f0882b204eb48fca5c2af95b41fd2c3fcc5877f6c7c40b80e65c0b2bcfd3",
+    "reports/fidelity.md": "7c033bbda316201900988640c6da26cb11387f69d06df2085e863b51aecb94ef"
+  },
+  "scope_notice": "Synthetic data. Marginals of general_population are calibrated to 2020 mainland-China statistics; joint distributions are NOT validated against real microdata. See docs/DATASET_CARD.md."
+}

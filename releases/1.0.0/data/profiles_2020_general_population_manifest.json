@@ -1,0 +1,49 @@
+{
+  "dataset": "DateGen_For_Dating_Profile",
+  "generator_version": "2.3.0",
+  "baseline_year": 2020,
+  "generated_at_utc": "2026-12-15T03:29:44+00:00",
+  "git_commit": "816755ee9d603265eb40a76ee80205c0df36619e",
+  "python_version": "3.9.6",
+  "config": {
+    "count": 100000,
+    "preset": "general_population",
+    "seed": 20201101,
+    "format": "jsonl",
+    "missing_rate": 0.0,
+    "cn_only": false,
+    "avatar_mode": "empty",
+    "shard_size": 25000,
+    "split": null
+  },
+  "split_counts": {
+    "all": 100000
+  },
+  "reproducible": true,
+  "files": [
+    {
+      "path": "profiles_2020_general_population_part0001.jsonl",
+      "records": 25000,
+      "bytes": 68524073,
+      "sha256": "d81d246048f306500649125195f4537524bb73d600a2f2351ad689bb14c32b25"
+    },
+    {
+      "path": "profiles_2020_general_population_part0002.jsonl",
+      "records": 25000,
+      "bytes": 68394530,
+      "sha256": "87160ca10529c905cea0794203b12b7dec49fa8d985c62052c9753b0fd8c04f2"
+    },
+    {
+      "path": "profiles_2020_general_population_part0003.jsonl",
+      "records": 25000,
+      "bytes": 68387226,
+      "sha256": "2bafe968bfd2b6c5d637e2137afa08f2237492456c8b2deaacd8719f246ac6f1"
+    },
+    {
+      "path": "profiles_2020_general_population_part0004.jsonl",
+      "records": 25000,
+      "bytes": 68411079,
+      "sha256": "2bb53a0404bf5a5ca994c1789129836fa8dd7c341ce088a52225824065dddee3"
+    }
+  ]
+}
